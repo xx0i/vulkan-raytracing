@@ -44,6 +44,9 @@ layout(push_constant) uniform PushConstants
     uint frameIndex;
     uint missColour;
     uint stepSize;
+    uint isFinalPass; 
+    uint isTemporalPass; 
+    uint evalFlags;
 } pc;
 
 layout(location = 0) rayPayloadEXT rayPayload payload;
@@ -103,12 +106,15 @@ void main()
 
                 vec3 worldPos = rayOrigin + rayDirection * payload.hitDistance;
                 vec4 prevClip = ubo.prevProjUnjittered * ubo.prevView * vec4(worldPos, 1.0);
+		vec4 curClip  = ubo.projUnjittered * ubo.view * vec4(worldPos, 1.0);
 
-                if (prevClip.w > 0.0001)
+                if (prevClip.w > 0.0001 && curClip.w > 0.0001)
                 {
-                    vec2 prevNDC = prevClip.xy / prevClip.w;
-                    vec2 prevProjectedUV = prevNDC * 0.5 + 0.5;
-                    velocity = (pureUV - prevProjectedUV) * resolution;
+   		     vec2 prevUV = (prevClip.xy / prevClip.w) * 0.5 + 0.5;
+    		     vec2 curUV  = ((pc.evalFlags & 32u) != 0u)
+                		 ? pureUV                                  // legacy: pixel centre vs jittered hit point
+                		 : (curClip.xy / curClip.w) * 0.5 + 0.5;   // same hit point, current matrices: jitter cancels
+    		     velocity = (curUV - prevUV) * resolution;
                 }
                 else
                 {
@@ -116,14 +122,14 @@ void main()
                 }
 
                 imageStore(gbufferNormalImage, pixelCoord, vec4(normColor, payload.hitDistance));
-                imageStore(gbufferAlbedoImage, pixelCoord, vec4(payload.primaryAlbedo, 1.0));
+                imageStore(gbufferAlbedoImage, pixelCoord, vec4(payload.primaryAlbedo, payload.isEmissive ? 0.0 : 1.0));
                 imageStore(gbufferVelocityImage, pixelCoord, vec4(velocity, 0.0, 0.0));
             }
             else
             {
                 velocity = vec2(0.0);
                 imageStore(gbufferNormalImage, pixelCoord, vec4(0.0, 0.0, 0.0, 10000.0));
-                imageStore(gbufferAlbedoImage, pixelCoord, vec4(0.0, 0.0, 0.0, 0.0));
+                imageStore(gbufferAlbedoImage, pixelCoord, vec4(0.0));
                 imageStore(gbufferVelocityImage, pixelCoord, vec4(0.0, 0.0, 0.0, 0.0));
             }
         }

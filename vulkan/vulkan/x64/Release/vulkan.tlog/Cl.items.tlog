@@ -12,6 +12,7 @@ C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationCommands.cpp;C:\full sai
 C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationDescriptorPoolsAndSets.cpp;C:\full sail\vulkan-raytracing\vulkan\vulkan\x64\Release\applicationDescriptorPoolsAndSets.obj
 C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationDescriptors.cpp;C:\full sail\vulkan-raytracing\vulkan\vulkan\x64\Release\applicationDescriptors.obj
 C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationDevice.cpp;C:\full sail\vulkan-raytracing\vulkan\vulkan\x64\Release\applicationDevice.obj
+C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp;C:\full sail\vulkan-raytracing\vulkan\vulkan\x64\Release\applicationEval.obj
 C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationPipellines.cpp;C:\full sail\vulkan-raytracing\vulkan\vulkan\x64\Release\applicationPipellines.obj
 C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationRender.cpp;C:\full sail\vulkan-raytracing\vulkan\vulkan\x64\Release\applicationRender.obj
 C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationRenderPasses.cpp;C:\full sail\vulkan-raytracing\vulkan\vulkan\x64\Release\applicationRenderPasses.obj

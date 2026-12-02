@@ -4,11 +4,21 @@
 // entry point / lifecycle
 // ============================================================
 
-void application::run()
+void application::run(bool eval)
 {
 	windowInitalization();
 	vulkanInitalization();
-	mainLoop();
+
+	if (eval)
+	{
+		runEvaluation();
+	}
+	else
+	{
+		mainLoop();
+	}
+
+	vkDeviceWaitIdle(device);
 	cleanup();
 }
 
@@ -452,42 +462,30 @@ void application::recreateSwapChain()
 
 void application::updateUniformBuffer(uint32_t currentFrame, bool cameraMoved)
 {
-	static std::vector<glm::mat4> prevViews(maxFramesInFlight, glm::mat4(1.0f));
-	static std::vector<glm::mat4> prevProjs(maxFramesInFlight, glm::mat4(1.0f));
-	static bool historyInitialized = false;
-
 	uniformBufferObject ubo{};
 	ubo.model = glm::mat4(1.0f);
-
 	ubo.view = glm::lookAt(camera.position, camera.position + camera.front, camera.up);
 
-	glm::mat4 cleanProj = glm::perspective(
-		glm::radians(60.0f),
-		swapChainExtent.width / static_cast<float>(swapChainExtent.height),
-		0.1f, 512.0f
-	);
+	glm::mat4 cleanProj = glm::perspective(glm::radians(60.0f),
+		swapChainExtent.width / static_cast<float>(swapChainExtent.height), 0.1f, 512.0f);
 	cleanProj[1][1] *= -1.0f;
-
 	ubo.projUnjittered = cleanProj;
 	ubo.proj = cleanProj;
 
-	if (!historyInitialized)
+	if (!historyInitialized)               // the class member, not a static local
 	{
-		for (uint32_t i = 0; i < maxFramesInFlight; ++i)
-		{
-			prevViews[i] = ubo.view;
-			prevProjs[i] = ubo.projUnjittered;
-		}
+		globalPrevView = ubo.view;
+		globalPrevProjUnjittered = ubo.projUnjittered;
 		historyInitialized = true;
 	}
 
-	ubo.prevView = prevViews[currentFrame];
-	ubo.prevProjUnjittered = prevProjs[currentFrame];
+	ubo.prevView = globalPrevView;         // previous FRAME, not this slot's last use
+	ubo.prevProjUnjittered = globalPrevProjUnjittered;
 
 	memcpy(uniformBuffersMapped[currentFrame], &ubo, sizeof(ubo));
 
-	prevViews[currentFrame] = ubo.view;
-	prevProjs[currentFrame] = ubo.projUnjittered;
+	globalPrevView = ubo.view;
+	globalPrevProjUnjittered = ubo.projUnjittered;
 }
 
 void application::drawFrame()
@@ -573,7 +571,7 @@ void application::drawFrame()
 void application::drawFrameRayTracing()
 {
 	vkWaitForFences(device, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
-	if (frameCounter > maxFramesInFlight)
+	if (!evalMode && frameCounter > maxFramesInFlight)
 	{
 		vkGetQueryPoolResults(
 			device,
@@ -682,7 +680,35 @@ void application::drawFrameRayTracing()
 	up = glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS;
 	down = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
 
+	static bool prevF2 = false, prevF3 = false, prevF4 = false;
+	auto toggle = [&](int key, bool& prev, uint32_t bit, const char* name) {
+		bool now = glfwGetKey(window, key) == GLFW_PRESS;
+		if (now && !prev && !evalMode) {
+			evalFlags ^= bit;
+			std::printf("%s: %s\n", name, (evalFlags & bit) ? "ON" : "off");
+		}
+		prev = now;
+		};
+	toggle(GLFW_KEY_F2, prevF2, EVAL_LEGACY_VELOCITY, "legacy velocity");
+	toggle(GLFW_KEY_F3, prevF3, EVAL_NEIGHBOR_CLAMP, "no neighbor clamp");
+	toggle(GLFW_KEY_F4, prevF4, EVAL_POINT_HISTORY, "point history");
+	static bool prevF5 = false;                         // next to the other toggles
+	toggle(GLFW_KEY_F5, prevF5, EVAL_NO_CLASS_TEST, "no emitter class test");
+	static bool prevF6 = false;
+	toggle(GLFW_KEY_F6, prevF6, EVAL_LEGACY_REPROJECTION, "legacy reprojection");
+
+	if (evalMode) 
+	{
+		forward = backward = left = right = up = down = false;
+		accumulatedDeltaX = accumulatedDeltaY = 0.0f;
+	}
+
 	bool keyboardMoved = processKeyboard(deltaTime);
+
+	if (glfwGetKey(window, GLFW_KEY_P) == GLFW_PRESS)
+		std::printf("pos(%.5f, %.5f, %.5f) yaw %.3f pitch %.3f\n",
+			camera.position.x, camera.position.y, camera.position.z,
+			glm::degrees(camera.yaw), glm::degrees(camera.pitch));
 
 	bool mouseMoved = false;
 	if (std::abs(accumulatedDeltaX) > 1e-4f || std::abs(accumulatedDeltaY) > 1e-4f)
@@ -753,4 +779,5 @@ void application::drawFrameRayTracing()
 	}
 
 	currentFrame = (currentFrame + 1) % maxFramesInFlight;
+	vkDeviceWaitIdle(device);
 }

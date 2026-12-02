@@ -151,6 +151,7 @@
     <ClCompile Include="applicationDescriptorPoolsAndSets.cpp" />
     <ClCompile Include="applicationDescriptors.cpp" />
     <ClCompile Include="applicationDevice.cpp" />
+    <ClCompile Include="applicationEval.cpp" />
     <ClCompile Include="applicationPipellines.cpp" />
     <ClCompile Include="applicationRender.cpp" />
     <ClCompile Include="applicationRenderPasses.cpp" />

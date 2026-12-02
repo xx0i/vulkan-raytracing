@@ -7,7 +7,7 @@ layout(set = 0, binding = 0, rgba16f) writeonly uniform image2D outputImage;
 layout(set = 0, binding = 1, rgba16f) readonly  uniform image2D inputImage;
 
 layout(set = 0, binding = 2)          uniform sampler2D accumulationTexture;
-layout(set = 0, binding = 3, rgba16f) uniform image2D accumulationImage;
+layout(set = 0, binding = 3, rgba32f) uniform image2D accumulationImage;
 
 layout(set = 0, binding = 4, rgba16f) readonly uniform image2D gbufferNormalImage;
 layout(set = 0, binding = 5, rgba8)   readonly uniform image2D gbufferAlbedoImage;
@@ -24,6 +24,7 @@ layout(push_constant) uniform PushConstants
     uint stepSize;     // 0 for Temporal pass; 1, 2, 4, 8... for À-Trous passes
     uint isFinalPass;  // 1 if this dispatch is the final À-Trous pass, 0 otherwise
     uint isTemporalPass;
+    uint evalFlags;
 } pc;
 
 const float EPSILON = 1e-4;
@@ -41,6 +42,35 @@ float getPerceptualLuminance(vec3 color)
 vec3 tonemapReinhard(vec3 x)
 {
     return x / (x + vec3(1.0));
+}
+
+// Albedo alpha: 1 = lit surface, 0 = emitter/sky. Bit 64 = legacy (no class test).
+bool isSurface(float albedoAlpha)
+{
+    return (pc.evalFlags & 64u) != 0u || albedoAlpha > 0.5;
+}
+
+vec3 clampHistory(vec3 hist, ivec2 pixelCoords, ivec2 imageSize, bool centerIsSurface, bool classStrict, float clampScale)
+{
+    if ((pc.evalFlags & 8u) == 0u) return hist; // clampHistory: opt-in now
+
+    vec3 m1 = vec3(0.0);
+    vec3 m2 = vec3(0.0);
+    float count = 0.0;
+    for (int x = -1; x <= 1; ++x)
+    {
+        for (int y = -1; y <= 1; ++y)
+        {
+            ivec2 nc = clamp(pixelCoords + ivec2(x, y), ivec2(0), imageSize - ivec2(1));
+            vec4 nAlb = imageLoad(gbufferAlbedoImage, nc);
+            if (classStrict && isSurface(nAlb.a) != centerIsSurface) continue;
+            vec3 c = min(imageLoad(inputImage, nc).rgb / max(nAlb.rgb, vec3(0.01)), vec3(16.0));
+            m1 += c; m2 += c * c; count += 1.0;
+        }
+    }
+    vec3 mean   = m1 / count;
+    vec3 stddev = sqrt(max(vec3(0.0), m2 / count - mean * mean));
+    return clamp(hist, mean - clampScale * stddev, mean + clampScale * stddev);
 }
 
 // Catmull-Rom history sampling — used for COLOR only. Its negative side-lobes
@@ -93,8 +123,9 @@ void main()
     vec3 centerNormal   = normalize(normalAndDepth.rgb * 2.0 - 1.0);
     float centerDepth   = normalAndDepth.a;
 
-    vec3 centerAlbedo   = imageLoad(gbufferAlbedoImage, pixelCoords).rgb;
-    centerAlbedo        = max(centerAlbedo, vec3(0.01));
+    vec4 centerAlbedoSample = imageLoad(gbufferAlbedoImage, pixelCoords);
+    vec3 centerAlbedo       = max(centerAlbedoSample.rgb, vec3(0.01));
+    bool centerIsSurface    = isSurface(centerAlbedoSample.a);
 
     vec4 currentInputColor = imageLoad(inputImage, pixelCoords);
 
@@ -114,6 +145,7 @@ void main()
         vec2 velocityUV     = velocityPixels / vec2(imageSize);
         vec2 prevUV         = currentUV - velocityUV;
         float motionVectorLen = length(velocityUV);
+        bool classStrict = (pc.evalFlags & 64u) == 0u && length(velocityPixels) > 0.25;
 
         vec4 prevAccum = vec4(0.0);
 
@@ -129,81 +161,123 @@ void main()
 
         if (insideScreen)
         {
-            // Color: Catmull-Rom (sharp reprojection, ringing near edges is acceptable here)
-            prevAccum = sampleTextureCatmullRom(accumulationTexture, prevUV, vec2(imageSize));
-
-            // historyLength: resample separately with plain bilinear — Catmull-Rom's
-            // negative side-lobes can overshoot this value near any local discontinuity
-            // (e.g. a hard-edged light), causing it to intermittently reset/spike even
-            // when no real disocclusion occurred. Bilinear can't ring, so it's stable.
-            float prevHistoryLength = texture(accumulationTexture, prevUV).a;
-            prevAccum.a = prevHistoryLength;
-
-            historyLength = min(prevAccum.a, 128.0);
-
-            vec4 prevNormalDepth = texture(prevNormalDepthTexture, prevUV);
-            vec3 prevNormal = normalize(prevNormalDepth.rgb * 2.0 - 1.0);
-            float prevDepth = prevNormalDepth.a;
-
-            // Depth gradient compensation for plane angles during motion
-            ivec2 rightCoord = clamp(pixelCoords + ivec2(1, 0), ivec2(0), imageSize - ivec2(1));
-            ivec2 topCoord   = clamp(pixelCoords + ivec2(0, 1), ivec2(0), imageSize - ivec2(1));
-
-            float depthRight = imageLoad(gbufferNormalImage, rightCoord).a;
-            float depthTop   = imageLoad(gbufferNormalImage, topCoord).a;
-
-            float depthGrad      = max(abs(depthRight - centerDepth), abs(depthTop - centerDepth));
-            float depthThreshold = 0.05 * centerDepth + depthGrad * 2.0 + EPSILON;
-
-            bool depthDisoccluded  = abs(centerDepth - prevDepth) > depthThreshold;
-            bool normalDisoccluded = dot(centerNormal, prevNormal) < 0.7;
-
-            if (depthDisoccluded || normalDisoccluded)
+            if ((pc.evalFlags & 128u) != 0u)
             {
-                historyLength = 0.0;
+                // ---- legacy reprojection (single fetch), kept as the ablation row ----
+                if ((pc.evalFlags & 16u) != 0u)
+                    prevAccum = texture(accumulationTexture, prevUV);        // NEAREST sampler: exact texel
+                else
+                    prevAccum = sampleTextureCatmullRom(accumulationTexture, prevUV, vec2(imageSize));
+
+                float prevHistoryLength = texture(accumulationTexture, prevUV).a;   // sign = class of that texel
+                bool  prevIsSurface = isSurface(prevHistoryLength > 0.0 ? 1.0 : 0.0);
+                bool  classMismatch = classStrict && prevHistoryLength != 0.0 && (prevIsSurface != centerIsSurface);
+                if ((pc.evalFlags & 4u) == 0u)
+                    prevAccum.a = abs(prevHistoryLength);
+                historyLength = min(prevAccum.a, 128.0);
+
+                vec4  prevNormalDepth = texture(prevNormalDepthTexture, prevUV);
+                vec3  prevNormal = normalize(prevNormalDepth.rgb * 2.0 - 1.0);
+                float prevDepth  = prevNormalDepth.a;
+
+                ivec2 rightCoord = clamp(pixelCoords + ivec2(1, 0), ivec2(0), imageSize - ivec2(1));
+                ivec2 topCoord   = clamp(pixelCoords + ivec2(0, 1), ivec2(0), imageSize - ivec2(1));
+                float depthGrad      = max(abs(imageLoad(gbufferNormalImage, rightCoord).a - centerDepth),
+                                           abs(imageLoad(gbufferNormalImage, topCoord).a   - centerDepth));
+                float depthThreshold = 0.05 * centerDepth + depthGrad * 2.0 + EPSILON;
+
+                bool depthDisoccluded  = abs(centerDepth - prevDepth) > depthThreshold;
+                bool normalDisoccluded = dot(centerNormal, prevNormal) < 0.7;
+
+                if (depthDisoccluded || normalDisoccluded || classMismatch)
+                {
+                    historyLength = 0.0;
+                }
+                else
+                {
+                    float clampScale = mix(3.0, 1.5, clamp(motionVectorLen * 20.0, 0.0, 1.0));
+                    prevAccum.rgb = clampHistory(prevAccum.rgb, pixelCoords, imageSize,
+                                                 centerIsSurface, classStrict, clampScale);
+
+                    vec2  prevMoments = texture(prevMomentsTexture, prevUV).rg;
+                    float blendAlpha  = 1.0 / min(historyLength + 1.0, 128.0);
+                    accumulatedMoments = mix(prevMoments, currentMoments, blendAlpha);
+                }
             }
             else
             {
-                // 3x3 Neighborhood clamping window
-                vec3 m1 = vec3(0.0);
-                vec3 m2 = vec3(0.0);
+                // ---- tap-validated bilinear reprojection (new default) ----
+                ivec2 rightCoord = clamp(pixelCoords + ivec2(1, 0), ivec2(0), imageSize - ivec2(1));
+                ivec2 topCoord   = clamp(pixelCoords + ivec2(0, 1), ivec2(0), imageSize - ivec2(1));
+                float depthGrad = max(abs(imageLoad(gbufferNormalImage, rightCoord).a - centerDepth),
+                                      abs(imageLoad(gbufferNormalImage, topCoord).a   - centerDepth));
+                float depthThreshold = 0.05 * centerDepth + depthGrad * 2.0 + EPSILON;
 
-                for (int x = -1; x <= 1; ++x)
+                vec2  pos = prevUV * vec2(imageSize) - 0.5;        // texel centres sit at integer positions
+                ivec2 p0  = ivec2(floor(pos));
+                vec2  f   = pos - vec2(p0);
+                if ((pc.evalFlags & 16u) != 0u) f = step(vec2(0.5), f);   // ablation: nearest texel
+
+                vec3  hColor   = vec3(0.0);
+                vec2  hMoments = vec2(0.0);
+                float hLen     = 0.0;
+                float wSum     = 0.0;
+
+                for (int i = 0; i < 4; ++i)
                 {
-                    for (int y = -1; y <= 1; ++y)
-                    {
-                        ivec2 nc = clamp(pixelCoords + ivec2(x, y), ivec2(0), imageSize - ivec2(1));
-                        vec3 nAlbedo = max(imageLoad(gbufferAlbedoImage, nc).rgb, vec3(0.01));
-                        vec3 c = imageLoad(inputImage, nc).rgb / nAlbedo;
-                        c = min(c, vec3(16.0));
+                    ivec2 o  = ivec2(i & 1, i >> 1);
+                    ivec2 tc = p0 + o;
+                    if (any(lessThan(tc, ivec2(0))) || any(greaterThanEqual(tc, imageSize))) continue;
 
-                        m1 += c;
-                        m2 += c * c;
-                    }
+                    float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+                    if (w <= 0.0) continue;
+
+                    vec4 h = texelFetch(accumulationTexture, tc, 0);
+                    if (h.a == 0.0) continue;                                      // reset or never written
+
+                    vec4 pnd = texelFetch(prevNormalDepthTexture, tc, 0);
+                    if (abs(centerDepth - pnd.a) > depthThreshold) continue;
+                    if (dot(centerNormal, normalize(pnd.rgb * 2.0 - 1.0)) < 0.7) continue;
+                    if (classStrict && (h.a > 0.0) != centerIsSurface) continue;   // sign of alpha = class
+
+                    hColor   += w * h.rgb;
+                    hLen     += w * abs(h.a);
+                    hMoments += w * texelFetch(prevMomentsTexture, tc, 0).rg;
+                    wSum     += w;
                 }
 
-                vec3 mean     = m1 / 9.0;
-                vec3 variance = max(vec3(0.0), (m2 / 9.0) - (mean * mean));
-                vec3 stddev   = sqrt(variance);
-
-                float clampScale = mix(3.0, 1.5, clamp(motionVectorLen * 20.0, 0.0, 1.0));
-                prevAccum.rgb = clamp(prevAccum.rgb, mean - clampScale * stddev, mean + clampScale * stddev);
-
-                vec2 prevMoments = texture(prevMomentsTexture, prevUV).rg;
-                float blendAlpha = 1.0 / min(historyLength + 1.0, 128.0);
-
-                accumulatedMoments = mix(prevMoments, currentMoments, blendAlpha);
+                if (wSum > 0.01)
+                {
+                    prevAccum.rgb = hColor / wSum;
+                    historyLength = min(hLen / wSum, 128.0);
+                    float clampScale = mix(3.0, 1.5, clamp(motionVectorLen * 20.0, 0.0, 1.0));
+                    prevAccum.rgb = clampHistory(prevAccum.rgb, pixelCoords, imageSize, centerIsSurface, classStrict, clampScale);
+if ((pc.evalFlags & 128u) != 0u) prevAccum.rgb = vec3(0.0);   // CANARY: remove after the test
+                    float blendAlpha = 1.0 / min(historyLength + 1.0, 128.0);
+                    accumulatedMoments = mix(hMoments / wSum, currentMoments, blendAlpha);
+                }
+                else
+                {
+                    historyLength = 0.0;
+                }
             }
         }
 
         historyLength = min(historyLength + 1.0, 128.0);
         float alpha = 1.0 / historyLength;
+	if ((pc.evalFlags & 256u) == 0u)
+	{
+    	    float moving   = clamp(length(velocityPixels) / 0.5, 0.0, 1.0);
+    	    float minAlpha = mix(1.0 / 128.0, 0.15, moving);     // still: long history, moving: about 7 frames
+    	    alpha = max(alpha, minAlpha);
+	}
 
         currentInputColor.rgb = mix(prevAccum.rgb, currentInputColor.rgb, alpha);
         currentInputColor.a   = historyLength;
 
-        // Save pure irradiance history (demodulated)
-        imageStore(accumulationImage, pixelCoords, currentInputColor);
+	vec4 historyOut = currentInputColor;
+	historyOut.a = centerIsSurface ? historyLength : -historyLength;   // sign encodes class for next frame
+	imageStore(accumulationImage, pixelCoords, historyOut);
 
         // Spatial variance estimation for low history lengths
         if (historyLength < 4.0)
@@ -244,6 +318,10 @@ void main()
 
         // Higher floor for low history forces higher initial spatial blur around lights
         float minVarianceFloor = (historyLength < 8.0) ? 0.1 : 0.02;
+
+        if ((pc.evalFlags & 512u) == 0u)
+    		minVarianceFloor = mix(0.1, 0.005, clamp((historyLength - 4.0) / 60.0, 0.0, 1.0));
+
         filteredVariance = max(filteredVariance, minVarianceFloor);
 
         imageStore(
@@ -252,7 +330,16 @@ void main()
             vec4(accumulatedMoments, filteredVariance, historyLength)
         );
 
-        imageStore(outputImage, pixelCoords, currentInputColor);
+	vec4 outColor = currentInputColor;
+	if (pc.isFinalPass == 1)
+	{
+	    outColor.rgb *= centerAlbedo;
+	    if ((pc.evalFlags & 1u) == 0u)
+	    {
+		outColor.rgb = tonemapReinhard(outColor.rgb);
+	    }
+	}
+        imageStore(outputImage, pixelCoords, outColor);
         return;
     }
     else
@@ -287,6 +374,8 @@ void main()
                 imageSize - ivec2(1)
             );
 
+	    if (isSurface(imageLoad(gbufferAlbedoImage, neighborCoords).a) != centerIsSurface) continue;
+
             vec3 neighborColor = imageLoad(inputImage, neighborCoords).rgb;
             float neighborLum  = getPerceptualLuminance(neighborColor);
 
@@ -313,7 +402,10 @@ void main()
     {
         filteredColor *= centerAlbedo;
 
-        filteredColor = tonemapReinhard(filteredColor);
+        if ((pc.evalFlags & 1u) == 0u)
+        {
+            filteredColor = tonemapReinhard(filteredColor);
+	}
     }
 
     imageStore(

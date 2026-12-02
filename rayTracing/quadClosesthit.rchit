@@ -66,10 +66,14 @@ struct rayPayload
 layout(location = 0) rayPayloadInEXT rayPayload payload;
 layout(location = 1) rayPayloadEXT bool shadowed;
 
-layout(push_constant) uniform PushConstants 
+layout(push_constant) uniform PushConstants
 {
     uint frameIndex;
     uint missColour;
+    uint stepSize;
+    uint isFinalPass;
+    uint isTemporalPass;
+    uint evalFlags;
 } pc;
 
 bool findLight(out quad lightQuad, out material lightMat)
@@ -213,6 +217,41 @@ vec3 sampleLightSolidAngle(vec3 hitPos, vec3 N, vec3 albedo, quad lightQuad, mat
     return (lightMat.emission.rgb * lightMat.emission.a) * lightBrdf * cosSurface * sq.S;
 }
 
+// One NEE sample using plain area sampling: this is the pre-solid-angle estimator, kept for the ablation.
+vec3 sampleLightArea(vec3 hitPos, vec3 N, vec3 albedo, quad lightQuad, material lightMat, vec2 uv)
+{
+    vec3  lightPos    = lightQuad.origin + uv.x * lightQuad.edgeU + uv.y * lightQuad.edgeV;
+    vec3  crossUV     = cross(lightQuad.edgeU, lightQuad.edgeV);
+    float lightArea   = length(crossUV);
+    vec3  lightNormal = crossUV / lightArea;
+
+    vec3  toLight      = lightPos - hitPos;
+    float distToLight  = length(toLight);
+    vec3  L            = toLight / distToLight;
+
+    float cosSurface = dot(N, L);
+    float cosLight   = abs(dot(lightNormal, L));    // two-sided, to match the solid-angle sampler
+    if (cosSurface <= 0.0 || cosLight <= 1e-6)
+        return vec3(0.0);
+
+    float bias = max(0.0005, 0.001 * distToLight);
+
+    shadowed = true;
+    traceRayEXT(topLevelAS,
+        gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT | gl_RayFlagsSkipClosestHitShaderEXT,
+        0xFF, 0, 0, 1,
+        hitPos + bias * N, bias,
+        L, distToLight - bias * 2.0,
+        1);
+
+    if (shadowed)
+        return vec3(0.0);
+
+    // area pdf = 1 / A  ->  solid-angle pdf = d^2 / (cosLight * A)
+    float pdfSolid = (distToLight * distToLight) / (cosLight * lightArea);
+    return (lightMat.emission.rgb * lightMat.emission.a) * (max(albedo, vec3(0.0)) / PI) * cosSurface / pdfSolid;
+}
+
 void main()
 {
     payload.hit = true;
@@ -306,7 +345,10 @@ void main()
             {
                 vec2 jitter = vec2(randomFloat(seed), randomFloat(seed));
                 vec2 stratifiedU = (vec2(float(gx), float(gy)) + jitter) / float(NEE_GRID);
-                directLightAccum += sampleLightSolidAngle(hitPos, N, mat.albedo.rgb, lightQuad, lightMat, stratifiedU);
+                if ((pc.evalFlags & 2u) != 0u)
+    directLightAccum += sampleLightArea(hitPos, N, mat.albedo.rgb, lightQuad, lightMat, stratifiedU);
+else
+    directLightAccum += sampleLightSolidAngle(hitPos, N, mat.albedo.rgb, lightQuad, lightMat, stratifiedU);
             }
         }
 

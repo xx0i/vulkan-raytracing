@@ -1,8 +1,8 @@
 #pragma once
 #include "common.h"
 
-const uint32_t width = 800;
-const uint32_t height = 600;
+const uint32_t width = 1280;
+const uint32_t height = 720;
 
 const std::string modelPath = "models/viking_room.obj";
 const std::string texturePath = "textures/earthmap.jpg";
@@ -217,4 +217,16 @@ struct pushConstants
 	uint32_t stepSize;
 	uint32_t isFinalPass;
 	uint32_t isTemporalPass;
+	uint32_t evalFlags;
 };
+
+constexpr uint32_t EVAL_LINEAR_OUTPUT = 1u << 0; // skip tonemap, capture linear HDR
+constexpr uint32_t EVAL_AREA_SAMPLING = 1u << 1; // ablation: area-sampled NEE
+constexpr uint32_t EVAL_LEGACY_HISTORY_LEN = 1u << 2; // ablation: Catmull-Rom history length
+constexpr uint32_t EVAL_NEIGHBOR_CLAMP = 1u << 3;   // clamp history to the 3x3 neighbourhood (now OFF by default)
+constexpr uint32_t EVAL_POINT_HISTORY = 1u << 4;
+constexpr uint32_t EVAL_LEGACY_VELOCITY = 1u << 5;
+constexpr uint32_t EVAL_NO_CLASS_TEST = 1u << 6;
+constexpr uint32_t EVAL_LEGACY_REPROJECTION = 1u << 7; // 128: old single-fetch Catmull-Rom path
+constexpr uint32_t EVAL_NO_MOTION_ALPHA = 1u << 8;   // disable the motion-adaptive blend floor (now ON by default)
+constexpr uint32_t EVAL_FIXED_VARIANCE_FLOOR = 1u << 9;   // old 0.1 / 0.02 step instead of the history-aware floor

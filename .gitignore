@@ -3,3 +3,6 @@
 *.suo
 *.VC.db
 *.VC.opendb
+
+# generated evaluation data
+eval*/

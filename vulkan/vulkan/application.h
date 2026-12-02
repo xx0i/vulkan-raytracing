@@ -6,7 +6,7 @@
 class application
 {
 public:
-	void run();
+	void run(bool eval = false);
 
 private:
 
@@ -240,9 +240,13 @@ private:
 
 	bool frameBufferResized = false;
 
+	bool     evalMode = false;
+	uint32_t evalFlags = 0;
+	int      evalLastPass = 5; // 5 = full pipeline; default to 5 for normal runs
+
 	std::chrono::high_resolution_clock::time_point startTime = std::chrono::high_resolution_clock::now();
 
-	uint32_t frameCounter;
+	uint32_t frameCounter = 0;
 	uint32_t missShaderColouring;
 	uint32_t currentStepSize;
 	uint32_t totalFrameCount = 0;
@@ -430,4 +434,21 @@ private:
 	static std::vector<char> readFile(const std::string& fileName);
 	static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity, VkDebugUtilsMessageTypeFlagsEXT messageType,
 		const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData, void* pUserData);
+
+	// --- evaluation mode ---
+	void runEvaluation();
+	void captureReference(uint32_t frames, uint32_t flags, uint32_t seedStart, const std::string& outPath);
+	void captureTrial(const std::string& tag, int lastPass, uint32_t flags,
+		const std::vector<uint32_t>& checkpoints, bool raw);
+	void resetHistory();
+	std::vector<float> readbackRGBA16F(VkImage image);
+	std::vector<float> readbackRGBA32F(VkImage image);
+	void writeRaw(const std::string& path, const std::vector<float>& px);
+
+	// --- motion evaluation ---
+	void runMotionEvaluation();
+	void setPoseOnPath(float t);
+	void captureMotionReferences(const std::vector<float>& ts, uint32_t frames);
+	void captureSpatialOnly(const std::vector<float>& ts);
+	void captureMotionTrial(const std::string& tag, int lastPass, uint32_t flags, uint32_t warmup, uint32_t motionFrames, const std::vector<float>& ts, const std::string& prefix);
 };

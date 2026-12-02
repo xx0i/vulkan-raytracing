@@ -151,6 +151,13 @@ void application::recordRayTracingCommandBuffer(VkCommandBuffer commandBuffer, u
 		throw std::runtime_error("failed to begin recording command buffer");
 	}
 
+	VkMemoryBarrier frameBarrier{};
+	frameBarrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+	frameBarrier.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT;
+	frameBarrier.dstAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT;
+	vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+		0, 1, &frameBarrier, 0, nullptr, 0, nullptr);
+
 	vkCmdResetQueryPool(commandBuffer, timeStampQueryPools[currentFrame], 0, 6);
 
 	VkImageSubresourceRange range{};
@@ -181,7 +188,7 @@ void application::recordRayTracingCommandBuffer(VkCommandBuffer commandBuffer, u
 		descriptorSetsToBind.data(), 0, nullptr
 	);
 
-	pushConstants pcData = { progressiveFrameCount, missShaderColouring, 1, 0 };
+	pushConstants pcData = { progressiveFrameCount, missShaderColouring, 1, 0, 0, evalFlags };
 	vkCmdPushConstants(
 		commandBuffer,
 		rayTracingPipelineLayout,
@@ -226,42 +233,6 @@ void application::recordRayTracingCommandBuffer(VkCommandBuffer commandBuffer, u
 		static_cast<uint32_t>(rtBarriers.size()), rtBarriers.data()
 	);
 
-	VkImageCopy copyRegion{};
-	copyRegion.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-	copyRegion.srcOffset = { 0, 0, 0 };
-	copyRegion.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-	copyRegion.dstOffset = { 0, 0, 0 };
-	copyRegion.extent = { swapChainExtent.width, swapChainExtent.height, 1 };
-
-	transitionImageLayoutInCommandBuffer(
-		commandBuffer, normalImage,
-		VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-		range
-	);
-	transitionImageLayoutInCommandBuffer(
-		commandBuffer, prevNormalImage,
-		VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		range
-	);
-
-	vkCmdCopyImage(
-		commandBuffer,
-		normalImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-		prevNormalImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		1, &copyRegion
-	);
-
-	transitionImageLayoutInCommandBuffer(
-		commandBuffer, normalImage,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-		range
-	);
-	transitionImageLayoutInCommandBuffer(
-		commandBuffer, prevNormalImage,
-		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-		range
-	);
-
 	vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, computePipeline);
 
 	uint32_t stepSizes[] = { 0, 1, 2, 4, 8, 16 };
@@ -270,6 +241,8 @@ void application::recordRayTracingCommandBuffer(VkCommandBuffer commandBuffer, u
 	uint32_t groupCountY = (swapChainExtent.height + 15) / 16;
 
 	const uint32_t totalPasses = 6;
+
+	const uint32_t lastPass = static_cast<uint32_t>(evalLastPass);
 
 	uint32_t temporalParity = globalFrameCount % 2;
 	uint32_t baseSetIndex = temporalParity * totalPasses;
@@ -333,17 +306,18 @@ void application::recordRayTracingCommandBuffer(VkCommandBuffer commandBuffer, u
 		preComputeBarriers.data()
 	);
 
-	for (uint32_t i = 0; i < totalPasses; ++i)
+	for (uint32_t i = 0; i <= lastPass; ++i)
 	{
 		bool isTemporalPass = (i == 0);
-		bool isLastPass = (i == totalPasses - 1);
+		bool isLastPass = (i == lastPass);
 
 		pushConstants computePc = {
 			progressiveFrameCount,
 			missShaderColouring,
 			stepSizes[i],
 			isLastPass ? 1u : 0u,
-			isTemporalPass ? 1u : 0u
+			isTemporalPass ? 1u : 0u,
+			evalFlags
 		};
 
 		vkCmdPushConstants(
@@ -427,8 +401,50 @@ void application::recordRayTracingCommandBuffer(VkCommandBuffer commandBuffer, u
 		3
 	);
 
-	VkImage finalOutputImage =
-		computeImageB;
+	VkMemoryBarrier toTransfer{};
+	toTransfer.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+	toTransfer.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+	toTransfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+	vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+		0, 1, &toTransfer, 0, nullptr, 0, nullptr);
+
+	VkImageCopy copyRegion{};
+	copyRegion.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+	copyRegion.srcOffset = { 0, 0, 0 };
+	copyRegion.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+	copyRegion.dstOffset = { 0, 0, 0 };
+	copyRegion.extent = { swapChainExtent.width, swapChainExtent.height, 1 };
+
+	transitionImageLayoutInCommandBuffer(
+		commandBuffer, normalImage,
+		VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		range
+	);
+	transitionImageLayoutInCommandBuffer(
+		commandBuffer, prevNormalImage,
+		VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		range
+	);
+
+	vkCmdCopyImage(
+		commandBuffer,
+		normalImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		prevNormalImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		1, &copyRegion
+	);
+
+	transitionImageLayoutInCommandBuffer(
+		commandBuffer, normalImage,
+		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+		range
+	);
+	transitionImageLayoutInCommandBuffer(
+		commandBuffer, prevNormalImage,
+		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+		range
+	);
+
+	VkImage finalOutputImage = (lastPass % 2 == 0) ? computeImageA : computeImageB;
 
 	transitionImageLayoutInCommandBuffer(
 		commandBuffer,
