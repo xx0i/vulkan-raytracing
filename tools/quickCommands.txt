@@ -1,0 +1,9 @@
+python tools/analyze.py eval
+python tools/byteCompare.py eval_run1 eval_run2
+python tools/shortHistoryMap.py eval
+python tools/analyzeMotion.py eval
+python tools/alphaRepeats.py eval
+
+python tools/analyze.py eval_pose0 > results/pose0_static.txt
+python tools/analyze.py eval_pose1 > results/pose1_nearfield.txt
+python tools/analyzeMotion.py eval_pose0 > results/pose0_motion.txt

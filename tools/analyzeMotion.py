@@ -4,7 +4,7 @@ from scipy.ndimage import binary_dilation
 
 D = sys.argv[1] if len(sys.argv) > 1 else 'eval'
 EMISSION, HALO_PX, P = 4.0, 40, 6
-VARIANTS = ['default', 'clamp', 'noalpha', 'fixedfloor', 'noclass', 'legacyrepro', 'legacyvel', 'legacyrepo_clamp', 'orig']
+VARIANTS = ['default', 'clamp', 'noalpha', 'fixedfloor', 'noclass', 'legacyrepro', 'legacyvel', 'legacyrepro_clamp', 'orig']
 
 def load(name):
     with open(f'{D}/{name}.bin', 'rb') as f:

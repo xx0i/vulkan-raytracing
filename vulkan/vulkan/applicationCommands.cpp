@@ -415,16 +415,23 @@ void application::recordRayTracingCommandBuffer(VkCommandBuffer commandBuffer, u
 	copyRegion.dstOffset = { 0, 0, 0 };
 	copyRegion.extent = { swapChainExtent.width, swapChainExtent.height, 1 };
 
-	transitionImageLayoutInCommandBuffer(
-		commandBuffer, normalImage,
-		VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-		range
-	);
-	transitionImageLayoutInCommandBuffer(
-		commandBuffer, prevNormalImage,
-		VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		range
-	);
+	VkImageMemoryBarrier toCopy[2]{};
+	toCopy[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+	toCopy[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+	toCopy[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+	toCopy[0].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+	toCopy[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+	toCopy[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	toCopy[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	toCopy[0].image = normalImage;
+	toCopy[0].subresourceRange = range;
+	toCopy[1] = toCopy[0];
+	toCopy[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+	toCopy[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+	toCopy[1].image = prevNormalImage;
+	vkCmdPipelineBarrier(commandBuffer,
+		VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR,
+		VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2, toCopy);
 
 	vkCmdCopyImage(
 		commandBuffer,

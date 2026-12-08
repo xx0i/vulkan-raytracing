@@ -4,6 +4,9 @@
 #include <cstdio>
 #include <cmath>
 #include <initializer_list>
+#include <fstream>
+#include <map>
+#include <array>
 
 namespace 
 {
@@ -11,6 +14,7 @@ namespace
 	constexpr bool EVAL_RUN_MOTION = true; 
 	constexpr bool EVAL_RUN_AREA = true;
 	constexpr bool EVAL_RUN_MINI = false; // references + raw + temporal only
+	constexpr bool MOTION_REPEAT_TEST = false;
 
 	constexpr uint32_t ORIG_FLAGS = EVAL_LINEAR_OUTPUT | EVAL_LEGACY_REPROJECTION | EVAL_LEGACY_VELOCITY |
 		EVAL_NEIGHBOR_CLAMP | EVAL_NO_CLASS_TEST | EVAL_NO_MOTION_ALPHA |
@@ -24,18 +28,7 @@ namespace
 
 void application::runEvaluation()
 {
-	if (EVAL_POSE == 0)
-	{
-		camera.position = glm::vec3(2.26706, 1.03305, 1.17492);
-		camera.yaw = glm::radians(-135.222);
-		camera.pitch = glm::radians(-4.826);
-	}
-	else
-	{
-		camera.position = glm::vec3(1.40433, 0.55396, 1.92104);
-		camera.yaw = glm::radians(-135.967);
-		camera.pitch = glm::radians(-26.885);
-	}
+	applyEvalPose();
 	updateCameraVectors();
 
 	evalMode = true;   // freezes input in drawFrameRayTracing
@@ -67,7 +60,6 @@ void application::runEvaluation()
 		}
 	}
 
-	// two independent reference halves (128 frames each while testing, 4096 for the real run)
 	if (!std::filesystem::exists("eval/ref_a.bin"))
 	{
 		captureReference(REF_FRAMES_STATIC, EVAL_LINEAR_OUTPUT, 1000000, "eval/ref_a.bin");
@@ -76,6 +68,7 @@ void application::runEvaluation()
 
 	if (EVAL_RUN_STATIC)
 	{
+		applyEvalPose();
 		const std::vector<uint32_t> cp = { 1, 2, 4, 8, 16, 32, 64, 128 };
 		const uint32_t L = EVAL_LINEAR_OUTPUT;
 
@@ -101,10 +94,12 @@ void application::runEvaluation()
 	if (EVAL_RUN_MOTION)
 	{
 		runMotionEvaluation();
+		applyEvalPose();
 	}
 
 	if (EVAL_RUN_AREA)
 	{
+		applyEvalPose();
 		const std::vector<uint32_t> cp = { 1, 2, 4, 8, 16, 32, 64, 128 };
 		const uint32_t L = EVAL_LINEAR_OUTPUT;
 
@@ -135,6 +130,7 @@ void application::runEvaluation()
 	}
 
 	evalMode = false;
+	std::printf("eval run finished!!");
 }
 
 void application::captureReference(uint32_t frames, uint32_t flags, uint32_t seedStart, const std::string& outPath)
@@ -152,6 +148,11 @@ void application::captureReference(uint32_t frames, uint32_t flags, uint32_t see
 		auto px = readbackRGBA16F(storeImage);
 		if (sum.empty()) sum.assign(px.size(), 0.0);
 		for (size_t i = 0; i < px.size(); ++i) sum[i] += px[i];
+		if (f == 0 || (f + 1) % 32 == 0 || f + 1 == frames)
+		{
+			std::printf("ref (%s): frame %u / %u\n", outPath.c_str(), f + 1, frames);
+			std::fflush(stdout);
+		}
 	}
 
 	std::vector<float> mean(sum.size());
@@ -333,6 +334,54 @@ void application::captureMotionTrial(const std::string& tag, int lastPass, uint3
 
 void application::runMotionEvaluation()
 {
+	if (MOTION_REPEAT_TEST)
+	{
+		using Hashes = std::array<uint64_t, 5>;
+		const char* names[5] = { "radiance", "normal/depth", "albedo", "velocity", "history" };
+		std::vector<Hashes> baseline;
+		int diverged = 0;
+
+		for (int r = 0; r < 100; ++r)
+		{
+			for (int k = 0; k < r % 3; ++k) { drawFrameRayTracing(); vkDeviceWaitIdle(device); }
+			evalLastPass = 5; evalFlags = EVAL_LINEAR_OUTPUT | EVAL_NO_MOTION_ALPHA;
+			setPoseOnPath(0.0f);
+			historyInitialized = false;
+			resetHistory();
+			frameCounter = 0; totalFrameCount = 0;
+
+			std::vector<Hashes> cur;
+			bool reported = false;
+			for (uint32_t f = 1; f <= 176; ++f)
+			{
+				float t = (f <= 128) ? 0.0f : float(f - 128) / 48.0f;
+				setPoseOnPath(t);
+				glfwPollEvents();
+				drawFrameRayTracing();
+				vkDeviceWaitIdle(device);
+				if (frameCounter != f)
+					std::printf("r=%d f=%u: frame counter is %u (swapchain event or skipped frame)\n", r, f, frameCounter);
+
+				VkImage hist = (f % 2 == 1) ? accumulationImageA : accumulationImageB;
+				Hashes h = { hashImageBytes(storeImage, 8), hashImageBytes(normalImage, 8), hashImageBytes(albedoImage, 4),
+							 hashImageBytes(velocityImage, 4), hashImageBytes(hist, 16) };
+				cur.push_back(h);
+
+				if (r > 0 && !reported && h != baseline[f - 1])
+				{
+					std::printf("r=%d (slot-shift %d) diverges at frame %u; differing:", r, r % 3, f);
+					for (int i = 0; i < 5; ++i) if (h[i] != baseline[f - 1][i]) std::printf(" %s", names[i]);
+					std::printf("\n");
+					reported = true; ++diverged;
+				}
+			}
+			if (r == 0) baseline = cur;
+			if (diverged >= 3) break;
+		}
+		std::printf("done: %d repeats diverged from repeat 0\n", diverged);
+		return;
+	}
+
 	const std::vector<float> ts = { 1.f / 6, 2.f / 6, 3.f / 6, 4.f / 6, 5.f / 6, 1.0f };
 	const uint32_t warmup = 128;
 	const uint32_t L = EVAL_LINEAR_OUTPUT;
@@ -357,4 +406,48 @@ void application::runMotionEvaluation()
 		captureMotionTrial("orig", 5, ORIG_FLAGS, warmup, s.frames, ts, p);
 		captureMotionTrial("legacyrepro_clamp", 5, L | EVAL_LEGACY_REPROJECTION | EVAL_NEIGHBOR_CLAMP, warmup, s.frames, ts, p);
 	}
+}
+
+uint64_t application::hashImageBytes(VkImage image, uint32_t bytesPerPixel)
+{
+	const uint32_t w = swapChainExtent.width, h = swapChainExtent.height;
+	VkDeviceSize size = VkDeviceSize(w) * h * bytesPerPixel;
+
+	VkBuffer staging; VkDeviceMemory stagingMem;
+	createBuffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, staging, stagingMem);
+
+	VkCommandBuffer cmd = beginSingleTimeCommands();
+	VkBufferImageCopy region{};
+	region.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+	region.imageExtent = { w, h, 1 };
+	vkCmdCopyImageToBuffer(cmd, image, VK_IMAGE_LAYOUT_GENERAL, staging, 1, &region);
+	endSingleTimeCommands(cmd);
+
+	void* mapped; vkMapMemory(device, stagingMem, 0, size, 0, &mapped);
+	const uint64_t* words = static_cast<const uint64_t*>(mapped);
+	uint64_t hsh = 1469598103934665603ull;
+	for (size_t i = 0; i < size / 8; ++i) { hsh ^= words[i]; hsh *= 1099511628211ull; }
+	vkUnmapMemory(device, stagingMem);
+	vkDestroyBuffer(device, staging, nullptr);
+	vkFreeMemory(device, stagingMem, nullptr);
+	return hsh;
+}
+
+void application::applyEvalPose()
+{
+	if (EVAL_POSE == 0)
+	{
+		camera.position = glm::vec3(2.26706, 1.03305, 1.17492);
+		camera.yaw = glm::radians(-135.222);
+		camera.pitch = glm::radians(-4.826);
+	}
+	else
+	{
+		camera.position = glm::vec3(1.40433, 0.55396, 1.92104);
+		camera.yaw = glm::radians(-135.967);
+		camera.pitch = glm::radians(-26.885);
+	}
+	updateCameraVectors();
+	historyInitialized = false;     // previous matrices = current on the next frame
 }

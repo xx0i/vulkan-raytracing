@@ -451,4 +451,6 @@ private:
 	void captureMotionReferences(const std::vector<float>& ts, uint32_t frames);
 	void captureSpatialOnly(const std::vector<float>& ts);
 	void captureMotionTrial(const std::string& tag, int lastPass, uint32_t flags, uint32_t warmup, uint32_t motionFrames, const std::vector<float>& ts, const std::string& prefix);
+	uint64_t hashImageBytes(VkImage image, uint32_t bytesPerPixel);
+	void applyEvalPose();
 };
