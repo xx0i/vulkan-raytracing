@@ -13,6 +13,7 @@ https://github.com/user-attachments/assets/1e1ddac3-6e07-43cd-b2f0-fa592b3c74f9
 ## Architecture & Pipeline Overview
 The pipeline combines ray tracing dispatches with multi-pass compute filtering to achieve real-time, noise-free frame delivery at 1 SPP.
 
+```mermaid
 graph TD
     classDef rtPass fill:#2b4c7e,stroke:#4a7bb0,color:#fff;
     classDef compPass fill:#2e6f40,stroke:#52a468,color:#fff;
@@ -41,6 +42,7 @@ graph TD
         K --> L[Pass 5: Step 16 & Modulate Albedo]:::compPass
         L --> M[Final Output Image]:::buf
     end
+```
 
 ## Performance Benchmarks
 *Benchmarked on [NVIDIA GeForce RTX 4070 Laptop GPU / Intel(R) UHD Graphics] | Cornell Box Scene | 1 SPP Path Tracing + 4 À-Trous Denoising Passes*
