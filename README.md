@@ -13,44 +13,44 @@ https://github.com/user-attachments/assets/1e1ddac3-6e07-43cd-b2f0-fa592b3c74f9
 ## Architecture & Pipeline Overview
 The pipeline combines ray tracing dispatches with multi-pass compute filtering to achieve real-time, noise-free frame delivery at 1 SPP.
 
-```mermaid
 graph TD
     classDef rtPass fill:#2b4c7e,stroke:#4a7bb0,color:#fff;
     classDef compPass fill:#2e6f40,stroke:#52a468,color:#fff;
     classDef buf fill:#333,stroke:#666,color:#fff;
 
     subgraph "Ray Tracing Pipeline"
-        A[RGEN / RCHIT / RMISS]:::rtPass -->|Trace Rays + NEE| B[Raw Radiance Payload]:::buf
-        A -->|Write G-Buffer| C[Normal + Depth / Albedo / Velocity]:::buf
+        A[RGEN / RCHIT / RMISS]:::rtPass -->|Trace Rays + NEE| B[Raw Radiance]:::buf
+        A -->|Write G-Buffer + Class Flag| C[Normal + Depth / Albedo + Class / Velocity]:::buf
     end
 
     subgraph "Temporal Accumulation Pass (Compute)"
-        B --> D[Temporal Compute Shader]:::compPass
+        B -->|Demodulate by Albedo| D[Temporal Compute Shader]:::compPass
         C --> D
-        E[(Previous History Texture)]:::buf -->|Reprojection / Motion Vectors| D
-        D -->|Neighborhood Clamp & Variance| F[Accumulation Buffer]:::buf
+        E[(Previous History & Aux Buffers)]:::buf -->|4-Tap Reprojection + Class Gate| D
+        D -->|History & Variance| F[Accumulation Buffer]:::buf
         D -->|Store Moments & History| G[Current Moments Image]:::buf
     end
 
-    subgraph "Spatial Denoising Pipeline (À-Trous Wavelet)"
-        F --> H[Pass 1: Step Size 1]:::compPass
+    subgraph "Spatial Denoising Pipeline (5 À-Trous Passes)"
+        F --> H[Pass 1: Step 1]:::compPass
         G --> H
         C --> H
-        H --> I[Pass 2: Step Size 2]:::compPass
-        I --> J[Pass N: Step Size 2^N]:::compPass
-        J -->|Modulate Albedo| K[Final Output Image]:::buf
+        H --> I[Pass 2: Step 2]:::compPass
+        I --> J[Pass 3: Step 4]:::compPass
+        J --> K[Pass 4: Step 8]:::compPass
+        K --> L[Pass 5: Step 16 & Modulate Albedo]:::compPass
+        L --> M[Final Output Image]:::buf
     end
-```
 
 ## Performance Benchmarks
 *Benchmarked on [NVIDIA GeForce RTX 4070 Laptop GPU / Intel(R) UHD Graphics] | Cornell Box Scene | 1 SPP Path Tracing + 4 À-Trous Denoising Passes*
 
 | Resolution | Total GPU Time | Ray Tracing Pass | Compute Pass | ImGui / Composite | Target FPS |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **720p** *(1280x720)* | **2.113 ms** | 0.819 ms | 1.287 ms | 0.007 ms | ~473.3 FPS |
-| **1080p** *(1920x1080)* | **4.803 ms** | 1.946 ms | 2.850 ms | 0.007 ms | ~208.2 FPS |
-| **1440p** *(2560x1440)* | **8.029 ms** | 3.571 ms | 4.451 ms | 0.007 ms | ~124.5 FPS |
-| **4K** *(3840x2160)* | **14.304 ms** | 7.045 ms | 7.252 ms | 0.007 ms | ~69.9 FPS |
+| **720p** *(1280x720)* | **2.180 ms** | 0.857 ms | 1.316 ms | 0.007 ms | ~339.6 FPS |
+| **1080p** *(1920x1080)* | **4.711 ms** | 1.751 ms | 2.952 ms | 0.007 ms | ~171.4 FPS |
+| **1440p** *(2560x1440)* | **8.236 ms** | 2.998 ms | 5.230 ms | 0.007 ms | ~91.5 FPS |
+| **4K** *(3840x2160)* | **18.827 ms** | 9.968 ms | 8.852 ms | 0.007 ms | ~55.0 FPS |
 
 * "Timestamps recorded using Vulkan VkQueryPool GPU timestamp queries (vkCmdWriteTimestamp) around pass execution boundaries to eliminate CPU overhead."
 
