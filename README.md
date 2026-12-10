@@ -49,10 +49,10 @@ graph TD
 
 | Resolution | Total GPU Time | Ray Tracing Pass | Compute Pass | ImGui / Composite | Target FPS |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **720p** *(1280x720)* | **2.180 ms** | 0.857 ms | 1.316 ms | 0.007 ms | ~339.6 FPS |
-| **1080p** *(1920x1080)* | **4.711 ms** | 1.751 ms | 2.952 ms | 0.007 ms | ~171.4 FPS |
-| **1440p** *(2560x1440)* | **8.236 ms** | 2.998 ms | 5.230 ms | 0.007 ms | ~91.5 FPS |
-| **4K** *(3840x2160)* | **18.827 ms** | 9.968 ms | 8.852 ms | 0.007 ms | ~55.0 FPS |
+| **720p** *(1280x720)* | **2.180 ms** | 0.857 ms | 1.316 ms | 0.007 ms | ~459.1 FPS |
+| **1080p** *(1920x1080)* | **4.711 ms** | 1.751 ms | 2.952 ms | 0.007 ms | ~212.3 FPS |
+| **1440p** *(2560x1440)* | **8.236 ms** | 2.998 ms | 5.230 ms | 0.007 ms | ~121.0 FPS |
+| **4K** *(3840x2160)* | **18.827 ms** | 9.968 ms | 8.852 ms | 0.007 ms | ~53.0 FPS |
 
 * "Timestamps recorded using Vulkan VkQueryPool GPU timestamp queries (vkCmdWriteTimestamp) around pass execution boundaries to eliminate CPU overhead."
 
