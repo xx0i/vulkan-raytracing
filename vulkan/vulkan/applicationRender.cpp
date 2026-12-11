@@ -597,63 +597,74 @@ void application::drawFrameRayTracing()
 	double computeTime = calculateTime(2, 3);
 	double imguiTime = calculateTime(4, 5);
 
+	static bool showHud = true; // set true to show HUD, false for clean captures
+	static bool prevHudKey = false;
+	bool nowHudKey = glfwGetKey(window, GLFW_KEY_GRAVE_ACCENT) == GLFW_PRESS;
+	if (nowHudKey && !prevHudKey) {
+		showHud = !showHud;
+	}
+	prevHudKey = nowHudKey;
+
 	ImGui_ImplVulkan_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
 	ImGui::NewFrame();
 
-	ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDecoration |
-		ImGuiWindowFlags_AlwaysAutoResize |
-		ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_NoFocusOnAppearing |
-		ImGuiWindowFlags_NoNav |
-		ImGuiWindowFlags_NoMove;
-
-	ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_Always);
-	ImGui::SetNextWindowBgAlpha(0.3f);
-	ImGui::Begin("Info", nullptr, window_flags);
-	ImGui::Text("Frame: %d", currentFrame);
-	ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
-	ImGui::Text("Frame Time: %.3f ms", 1000.0f / ImGui::GetIO().Framerate);
-	ImGui::End();
-
-	float screenHeight = ImGui::GetIO().DisplaySize.y;
-	ImGui::SetNextWindowPos(ImVec2(10, screenHeight - 10), ImGuiCond_Always, ImVec2(0, 1));
-	ImGui::SetNextWindowBgAlpha(0.3f);
-	ImGui::Begin("Performance", nullptr, window_flags);
-	ImGui::Text("Ray Tracing: %.3f ms", rtTime);
-	ImGui::Text("Compute: %.3f ms", computeTime);
-	ImGui::Text("ImGui Render: %.3f ms", imguiTime);
-	ImGui::Separator();
-	ImGui::Text("Total GPU:   %.3f ms", rtTime + computeTime + imguiTime);
-
-	// --- RESOLUTION SELECTOR ---
-	ImGui::Separator();
-	const char* resolutions[] = {
-		"1280x720 (720p)",
-		"1920x1080 (1080p)",
-		"2560x1440 (1440p)",
-		"3840x2160 (4K)"
-	};
-	static int currentResIndex = 1; // Default: 1080p
-
-	if (ImGui::Combo("Resolution", &currentResIndex, resolutions, IM_ARRAYSIZE(resolutions)))
+	if (showHud)
 	{
-		int targetWidth = 1920;
-		int targetHeight = 1080;
 
-		switch (currentResIndex) {
-		case 0: targetWidth = 1280; targetHeight = 720;  break;
-		case 1: targetWidth = 1920; targetHeight = 1080; break;
-		case 2: targetWidth = 2560; targetHeight = 1440; break;
-		case 3: targetWidth = 3840; targetHeight = 2160; break;
+		ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDecoration |
+			ImGuiWindowFlags_AlwaysAutoResize |
+			ImGuiWindowFlags_NoSavedSettings |
+			ImGuiWindowFlags_NoFocusOnAppearing |
+			ImGuiWindowFlags_NoNav |
+			ImGuiWindowFlags_NoMove;
+
+		ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_Always);
+		ImGui::SetNextWindowBgAlpha(0.3f);
+		ImGui::Begin("Info", nullptr, window_flags);
+		ImGui::Text("Frame: %d", currentFrame);
+		ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
+		ImGui::Text("Frame Time: %.3f ms", 1000.0f / ImGui::GetIO().Framerate);
+		ImGui::End();
+
+		float screenHeight = ImGui::GetIO().DisplaySize.y;
+		ImGui::SetNextWindowPos(ImVec2(10, screenHeight - 10), ImGuiCond_Always, ImVec2(0, 1));
+		ImGui::SetNextWindowBgAlpha(0.3f);
+		ImGui::Begin("Performance", nullptr, window_flags);
+		ImGui::Text("Ray Tracing: %.3f ms", rtTime);
+		ImGui::Text("Compute: %.3f ms", computeTime);
+		ImGui::Text("ImGui Render: %.3f ms", imguiTime);
+		ImGui::Separator();
+		ImGui::Text("Total GPU:   %.3f ms", rtTime + computeTime + imguiTime);
+
+		// --- RESOLUTION SELECTOR ---
+		ImGui::Separator();
+		const char* resolutions[] = {
+			"1280x720 (720p)",
+			"1920x1080 (1080p)",
+			"2560x1440 (1440p)",
+			"3840x2160 (4K)"
+		};
+		static int currentResIndex = 1; // Default: 1080p
+
+		if (ImGui::Combo("Resolution", &currentResIndex, resolutions, IM_ARRAYSIZE(resolutions)))
+		{
+			int targetWidth = 1920;
+			int targetHeight = 1080;
+
+			switch (currentResIndex) {
+			case 0: targetWidth = 1280; targetHeight = 720;  break;
+			case 1: targetWidth = 1920; targetHeight = 1080; break;
+			case 2: targetWidth = 2560; targetHeight = 1440; break;
+			case 3: targetWidth = 3840; targetHeight = 2160; break;
+			}
+
+			glfwSetWindowSize(window, targetWidth, targetHeight);
 		}
 
-		glfwSetWindowSize(window, targetWidth, targetHeight);
+		ImGui::End();
 	}
-
-	ImGui::End();
-
-	ImGui::Render();
+		ImGui::Render();
 
 	uint32_t imageIndex;
 	VkResult result = vkAcquireNextImageKHR(device, swapChain, UINT64_MAX, imageAvailableSemaphores[currentFrame], VK_NULL_HANDLE, &imageIndex);

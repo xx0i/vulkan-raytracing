@@ -1,47 +1,9 @@
-﻿  applicationEval.cpp
+﻿  applicationRender.cpp
   GLM_GTX_hash requires C++11 standard library support
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(267,36): warning C4244: 'initializing': conversion from 'genType' to 'float', possible loss of data
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(267,36): warning C4244:         with
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(267,36): warning C4244:         [
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(267,36): warning C4244:             genType=double
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(267,36): warning C4244:         ]
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(267,22): warning C4244: 'initializing': conversion from 'genType' to 'const float', possible loss of data
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(267,22): warning C4244:         with
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(267,22): warning C4244:         [
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(267,22): warning C4244:             genType=double
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(267,22): warning C4244:         ]
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(268,38): warning C4244: 'initializing': conversion from 'genType' to 'float', possible loss of data
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(268,38): warning C4244:         with
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(268,38): warning C4244:         [
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(268,38): warning C4244:             genType=double
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(268,38): warning C4244:         ]
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(268,24): warning C4244: 'initializing': conversion from 'genType' to 'const float', possible loss of data
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(268,24): warning C4244:         with
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(268,24): warning C4244:         [
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(268,24): warning C4244:             genType=double
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(268,24): warning C4244:         ]
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(442,28): warning C4244: '=': conversion from 'genType' to 'float', possible loss of data
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(442,28): warning C4244:         with
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(442,28): warning C4244:         [
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(442,28): warning C4244:             genType=double
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(442,28): warning C4244:         ]
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(443,30): warning C4244: '=': conversion from 'genType' to 'float', possible loss of data
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(443,30): warning C4244:         with
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(443,30): warning C4244:         [
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(443,30): warning C4244:             genType=double
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(443,30): warning C4244:         ]
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(448,28): warning C4244: '=': conversion from 'genType' to 'float', possible loss of data
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(448,28): warning C4244:         with
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(448,28): warning C4244:         [
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(448,28): warning C4244:             genType=double
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(448,28): warning C4244:         ]
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(449,30): warning C4244: '=': conversion from 'genType' to 'float', possible loss of data
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(449,30): warning C4244:         with
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(449,30): warning C4244:         [
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(449,30): warning C4244:             genType=double
-C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationEval.cpp(449,30): warning C4244:         ]
+C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationRender.cpp(580,19): warning C4267: 'argument': conversion from 'size_t' to 'uint32_t', possible loss of data
+C:\full sail\vulkan-raytracing\vulkan\vulkan\applicationRender.cpp(587,80): warning C4267: 'argument': conversion from 'size_t' to 'uint32_t', possible loss of data
   Generating code
-  4 of 6165 functions (<0.1%) were compiled, the rest were copied from previous compilation.
+  3 of 6165 functions (<0.1%) were compiled, the rest were copied from previous compilation.
     0 functions were new in current compilation
     55 functions had inline decision re-evaluated but remain unchanged
   Finished generating code
