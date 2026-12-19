@@ -10,11 +10,12 @@
 
 namespace 
 {
-	constexpr bool EVAL_RUN_STATIC = true; 
-	constexpr bool EVAL_RUN_MOTION = true; 
-	constexpr bool EVAL_RUN_AREA = true;
+	constexpr bool EVAL_RUN_STATIC = false; 
+	constexpr bool EVAL_RUN_MOTION = false; 
+	constexpr bool EVAL_RUN_AREA = false;
 	constexpr bool EVAL_RUN_MINI = false; // references + raw + temporal only
 	constexpr bool MOTION_REPEAT_TEST = false;
+	constexpr bool EVAL_RUN_STEP = true;
 
 	constexpr uint32_t ORIG_FLAGS = EVAL_LINEAR_OUTPUT | EVAL_LEGACY_REPROJECTION | EVAL_LEGACY_VELOCITY |
 		EVAL_NEIGHBOR_CLAMP | EVAL_NO_CLASS_TEST | EVAL_NO_MOTION_ALPHA |
@@ -23,7 +24,9 @@ namespace
 	constexpr uint32_t REF_FRAMES_MOTION = 1024;     // per pose: 1024 for the final run
 
 	constexpr int EVAL_POSE = 0;
-	constexpr const char* EVAL_TAG = "eval-final-v1";   // free text: change it when something the folder doesn't capture changes
+	constexpr const char* EVAL_TAG = "step-smoke";   // free text: change it when something the folder doesn't capture changes
+
+	uint32_t lightScaleBits(float s) { return uint32_t(std::lround(s * 32.0f)) << EVAL_LIGHT_SCALE_SHIFT; }
 }
 
 void application::runEvaluation()
@@ -95,6 +98,11 @@ void application::runEvaluation()
 	{
 		runMotionEvaluation();
 		applyEvalPose();
+	}
+
+	if (EVAL_RUN_STEP)
+	{
+		runStepEvaluation();
 	}
 
 	if (EVAL_RUN_AREA)
@@ -450,4 +458,54 @@ void application::applyEvalPose()
 	}
 	updateCameraVectors();
 	historyInitialized = false;     // previous matrices = current on the next frame
+}
+
+void application::runStepEvaluation()
+{
+	const std::vector<uint32_t> after = { 1, 2, 4, 8, 16, 32, 64, 128, 256, 512 };
+	const uint32_t warmup = 128, L = EVAL_LINEAR_OUTPUT;
+
+	struct stepCfg { const char* name; float before, after; };
+	for (const stepCfg& s : std::initializer_list<stepCfg>{ { "up", 1.0f, 4.0f }, { "down", 1.0f, 0.25f } })
+	{
+		const std::string p = std::string("eval/s_") + s.name;
+		applyEvalPose();
+		captureReference(REF_FRAMES_STATIC, L | lightScaleBits(s.after), 9000000, std::string("eval/sref_") + s.name + "_a.bin");
+		captureReference(REF_FRAMES_STATIC, L | lightScaleBits(s.after), 9500000, std::string("eval/sref_") + s.name + "_b.bin");
+
+		captureLightStepTrial("oracle", 5, L, warmup, s.before, s.after, true, after, p);
+		captureLightStepTrial("default", 5, L, warmup, s.before, s.after, false, after, p);
+		captureLightStepTrial("clamp", 5, L | EVAL_NEIGHBOR_CLAMP, warmup, s.before, s.after, false, after, p);
+		captureLightStepTrial("temporal", 0, L, warmup, s.before, s.after, false, after, p);
+		captureLightStepTrial("orig", 5, ORIG_FLAGS, warmup, s.before, s.after, false, after, p);
+	}
+}
+
+void application::captureLightStepTrial(const std::string& tag, int lastPass, uint32_t flags, uint32_t warmup, float scaleBefore, float scaleAfter, bool oracleReset, const std::vector<uint32_t>& after, const std::string& prefix)
+{
+	applyEvalPose();                    // static camera, previous matrices = current
+	evalLastPass = lastPass;
+	resetHistory();
+	frameCounter = 0; totalFrameCount = 0;
+
+	size_t next = 0;
+	for (uint32_t f = 1; f <= warmup + after.back(); ++f)
+	{
+		const bool stepped = f > warmup;
+		evalFlags = flags | lightScaleBits(stepped ? scaleAfter : scaleBefore);
+		if (oracleReset && f == warmup + 1) { historyInitialized = false; resetHistory(); }
+
+		glfwPollEvents();
+		drawFrameRayTracing();
+		vkDeviceWaitIdle(device);
+
+		const bool pre = (f == warmup);
+		const bool post = stepped && next < after.size() && (f - warmup) == after[next];
+		if (pre || post)
+		{
+			VkImage img = (lastPass % 2 == 0) ? computeImageA : computeImageB;
+			writeRaw(prefix + "_" + tag + "_k" + std::to_string(f - warmup) + ".bin", readbackRGBA16F(img));
+			if (post) ++next;
+		}
+	}
 }

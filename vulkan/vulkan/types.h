@@ -230,3 +230,4 @@ constexpr uint32_t EVAL_NO_CLASS_TEST = 1u << 6;
 constexpr uint32_t EVAL_LEGACY_REPROJECTION = 1u << 7; // 128: old single-fetch Catmull-Rom path
 constexpr uint32_t EVAL_NO_MOTION_ALPHA = 1u << 8;   // disable the motion-adaptive blend floor (now ON by default)
 constexpr uint32_t EVAL_FIXED_VARIANCE_FLOOR = 1u << 9;   // old 0.1 / 0.02 step instead of the history-aware floor
+constexpr uint32_t EVAL_LIGHT_SCALE_SHIFT = 16;   // bits 16-23: emitter scale in 1/32 units (0 = 1.0)

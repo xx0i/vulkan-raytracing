@@ -76,6 +76,12 @@ layout(push_constant) uniform PushConstants
     uint evalFlags;
 } pc;
 
+float evalLightScale()
+{
+    uint code = (pc.evalFlags >> 16u) & 255u;
+    return (code == 0u) ? 1.0 : float(code) / 32.0;
+}
+
 bool findLight(out quad lightQuad, out material lightMat)
 {
     for (uint i = 0; i < 6; ++i)
@@ -214,7 +220,7 @@ vec3 sampleLightSolidAngle(vec3 hitPos, vec3 N, vec3 albedo, quad lightQuad, mat
     // pdf (solid angle measure) = 1 / S, so contribution = Le * brdf * cosSurface * S.
     // Note: no distance^2 or cosLight term here — they're absorbed into S itself,
     // which is exactly what removes the near-field variance blow-up.
-    return (lightMat.emission.rgb * lightMat.emission.a) * lightBrdf * cosSurface * sq.S;
+    return ((lightMat.emission.rgb * lightMat.emission.a) * evalLightScale()) * lightBrdf * cosSurface * sq.S;
 }
 
 // One NEE sample using plain area sampling: this is the pre-solid-angle estimator, kept for the ablation.
@@ -249,7 +255,7 @@ vec3 sampleLightArea(vec3 hitPos, vec3 N, vec3 albedo, quad lightQuad, material 
 
     // area pdf = 1 / A  ->  solid-angle pdf = d^2 / (cosLight * A)
     float pdfSolid = (distToLight * distToLight) / (cosLight * lightArea);
-    return (lightMat.emission.rgb * lightMat.emission.a) * (max(albedo, vec3(0.0)) / PI) * cosSurface / pdfSolid;
+    return ((lightMat.emission.rgb * lightMat.emission.a) * evalLightScale()) * (max(albedo, vec3(0.0)) / PI) * cosSurface / pdfSolid;
 }
 
 void main()
@@ -289,7 +295,7 @@ void main()
     if (mat.matType == diffuseLight)
     {
         payload.isEmissive = true;
-        payload.hitColor = (payload.bounce == 0) ? (mat.emission.rgb * mat.emission.a) : vec3(0.0);
+        payload.hitColor = (payload.bounce == 0) ? ((mat.emission.rgb * mat.emission.a) * evalLightScale()) : vec3(0.0);
         return;
     }
 

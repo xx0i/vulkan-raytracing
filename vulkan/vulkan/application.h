@@ -453,4 +453,8 @@ private:
 	void captureMotionTrial(const std::string& tag, int lastPass, uint32_t flags, uint32_t warmup, uint32_t motionFrames, const std::vector<float>& ts, const std::string& prefix);
 	uint64_t hashImageBytes(VkImage image, uint32_t bytesPerPixel);
 	void applyEvalPose();
+
+	// --- light intensity step ---
+	void runStepEvaluation();
+	void captureLightStepTrial(const std::string& tag, int lastPass, uint32_t flags, uint32_t warmup, float scaleBefore, float scaleAfter, bool oracleReset, const std::vector<uint32_t>& after, const std::string& prefix);
 };
