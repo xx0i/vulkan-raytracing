@@ -109,6 +109,12 @@ vec4 sampleTextureCatmullRom(sampler2D tex, vec2 uv, vec2 texSize)
     return max(vec4(0.0), color);
 }
 
+float historyCap()
+{
+    uint code = (pc.evalFlags >> 24u) & 255u;
+    return (code == 0u) ? 128.0 : float(code);
+}
+
 void main()
 {
     ivec2 pixelCoords = ivec2(gl_GlobalInvocationID.xy);
@@ -174,7 +180,7 @@ void main()
                 bool  classMismatch = classStrict && prevHistoryLength != 0.0 && (prevIsSurface != centerIsSurface);
                 if ((pc.evalFlags & 4u) == 0u)
                     prevAccum.a = abs(prevHistoryLength);
-                historyLength = min(prevAccum.a, 128.0);
+                historyLength = min(prevAccum.a, historyCap());
 
                 vec4  prevNormalDepth = texture(prevNormalDepthTexture, prevUV);
                 vec3  prevNormal = normalize(prevNormalDepth.rgb * 2.0 - 1.0);
@@ -200,7 +206,7 @@ void main()
                                                  centerIsSurface, classStrict, clampScale);
 
                     vec2  prevMoments = texture(prevMomentsTexture, prevUV).rg;
-                    float blendAlpha  = 1.0 / min(historyLength + 1.0, 128.0);
+                    float blendAlpha  = 1.0 / min(historyLength + 1.0, historyCap());
                     accumulatedMoments = mix(prevMoments, currentMoments, blendAlpha);
                 }
             }
@@ -249,11 +255,10 @@ void main()
                 if (wSum > 0.01)
                 {
                     prevAccum.rgb = hColor / wSum;
-                    historyLength = min(hLen / wSum, 128.0);
+                    historyLength = min(hLen / wSum, historyCap());
                     float clampScale = mix(3.0, 1.5, clamp(motionVectorLen * 20.0, 0.0, 1.0));
                     prevAccum.rgb = clampHistory(prevAccum.rgb, pixelCoords, imageSize, centerIsSurface, classStrict, clampScale);
-if ((pc.evalFlags & 128u) != 0u) prevAccum.rgb = vec3(0.0);   // CANARY: remove after the test
-                    float blendAlpha = 1.0 / min(historyLength + 1.0, 128.0);
+                    float blendAlpha  = 1.0 / min(historyLength + 1.0, historyCap());
                     accumulatedMoments = mix(hMoments / wSum, currentMoments, blendAlpha);
                 }
                 else
@@ -263,7 +268,7 @@ if ((pc.evalFlags & 128u) != 0u) prevAccum.rgb = vec3(0.0);   // CANARY: remove 
             }
         }
 
-        historyLength = min(historyLength + 1.0, 128.0);
+        historyLength = min(historyLength + 1.0, historyCap());
         float alpha = 1.0 / historyLength;
 	if ((pc.evalFlags & 256u) == 0u)
 	{
@@ -320,7 +325,10 @@ if ((pc.evalFlags & 128u) != 0u) prevAccum.rgb = vec3(0.0);   // CANARY: remove 
         float minVarianceFloor = (historyLength < 8.0) ? 0.1 : 0.02;
 
         if ((pc.evalFlags & 512u) == 0u)
-    		minVarianceFloor = mix(0.1, 0.005, clamp((historyLength - 4.0) / 60.0, 0.0, 1.0));
+	{
+    		float ramp = ((pc.evalFlags & 1024u) != 0u) ? max(0.5 * historyCap() - 4.0, 1.0) : 60.0;
+    		minVarianceFloor = mix(0.1, 0.005, clamp((historyLength - 4.0) / ramp, 0.0, 1.0));
+	}
 
         filteredVariance = max(filteredVariance, minVarianceFloor);
 
@@ -346,7 +354,7 @@ if ((pc.evalFlags & 128u) != 0u) prevAccum.rgb = vec3(0.0);   // CANARY: remove 
     {
         vec4 momentData  = imageLoad(currentMomentsImage, pixelCoords);
         filteredVariance = momentData.b;
-        historyLength    = min(momentData.a, 128.0);
+        historyLength    = min(momentData.a, historyCap());
     }
 
     // STEP 2: À-Trous Wavelet Spatial Filter (Passes 1..N)

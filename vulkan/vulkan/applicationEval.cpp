@@ -15,7 +15,9 @@ namespace
 	constexpr bool EVAL_RUN_AREA = false;
 	constexpr bool EVAL_RUN_MINI = false; // references + raw + temporal only
 	constexpr bool MOTION_REPEAT_TEST = false;
-	constexpr bool EVAL_RUN_STEP = true;
+	constexpr bool EVAL_RUN_STEP = false;
+	constexpr bool EVAL_RUN_CAP = true;
+	constexpr bool EVAL_RUN_CAP_MOTION = false;
 
 	constexpr uint32_t ORIG_FLAGS = EVAL_LINEAR_OUTPUT | EVAL_LEGACY_REPROJECTION | EVAL_LEGACY_VELOCITY |
 		EVAL_NEIGHBOR_CLAMP | EVAL_NO_CLASS_TEST | EVAL_NO_MOTION_ALPHA |
@@ -23,10 +25,11 @@ namespace
 	constexpr uint32_t REF_FRAMES_STATIC = 4096;    // per half: 4096 for the final run
 	constexpr uint32_t REF_FRAMES_MOTION = 1024;     // per pose: 1024 for the final run
 
-	constexpr int EVAL_POSE = 0;
-	constexpr const char* EVAL_TAG = "step-smoke";   // free text: change it when something the folder doesn't capture changes
+	constexpr int EVAL_POSE = 1;
+	constexpr const char* EVAL_TAG = "eval-final-v1";   // free text: change it when something the folder doesn't capture changes
 
 	uint32_t lightScaleBits(float s) { return uint32_t(std::lround(s * 32.0f)) << EVAL_LIGHT_SCALE_SHIFT; }
+	uint32_t capBits(uint32_t c) { return c << EVAL_HISTORY_CAP_SHIFT; }
 }
 
 void application::runEvaluation()
@@ -94,15 +97,30 @@ void application::runEvaluation()
 		captureReference(REF_FRAMES_STATIC * 2, L | EVAL_AREA_SAMPLING, 7000000, "eval/ref_area.bin");
 	}
 
-	if (EVAL_RUN_MOTION)
+	if (EVAL_RUN_MOTION || EVAL_RUN_CAP_MOTION)
 	{
 		runMotionEvaluation();
 		applyEvalPose();
 	}
 
-	if (EVAL_RUN_STEP)
+	if (EVAL_POSE == 0 && (EVAL_RUN_STEP || EVAL_RUN_CAP))
 	{
 		runStepEvaluation();
+	}
+
+	if (EVAL_RUN_CAP)
+	{
+		applyEvalPose();
+		const std::vector<uint32_t> cp = { 1, 2, 4, 8, 16, 32, 64, 128 };
+		const uint32_t L = EVAL_LINEAR_OUTPUT;
+		if (!std::filesystem::exists("eval/full_f128.bin"))
+			captureTrial("full", 5, L, cp, false);
+		for (uint32_t c : { 16u, 32u, 64u })
+			captureTrial("full_cap" + std::to_string(c), 5, L | capBits(c), cp, false);
+
+		captureTrial("full_regress", 5, L, cp, false);
+		for (uint32_t c : { 16u, 32u })
+			captureTrial("full_capS" + std::to_string(c), 5, L | capBits(c) | EVAL_CAP_SCALED_FLOOR, cp, false);
 	}
 
 	if (EVAL_RUN_AREA)
@@ -397,22 +415,36 @@ void application::runMotionEvaluation()
 	if (!std::filesystem::exists("eval/mref_t0.bin"))
 		captureMotionReferences(ts, REF_FRAMES_MOTION);
 
-	captureSpatialOnly(ts);
+	if (EVAL_RUN_MOTION)
+		captureSpatialOnly(ts);
 
 	struct speedCfg { const char* name; uint32_t frames; };
 	for (const speedCfg& s : std::initializer_list<speedCfg>{ { "slow", 192 }, { "fast", 48 } })
 	{
 		const std::string p = std::string("eval/m_") + s.name;
-		captureMotionTrial("default", 5, L, warmup, s.frames, ts, p);
-		captureMotionTrial("clamp", 5, L | EVAL_NEIGHBOR_CLAMP, warmup, s.frames, ts, p);
-		captureMotionTrial("noalpha", 5, L | EVAL_NO_MOTION_ALPHA, warmup, s.frames, ts, p);
-		captureMotionTrial("fixedfloor", 5, L | EVAL_FIXED_VARIANCE_FLOOR, warmup, s.frames, ts, p);
-		captureMotionTrial("noclass", 5, L | EVAL_NO_CLASS_TEST, warmup, s.frames, ts, p);
-		captureMotionTrial("legacyrepro", 5, L | EVAL_LEGACY_REPROJECTION, warmup, s.frames, ts, p);
-		captureMotionTrial("legacyvel", 5, L | EVAL_LEGACY_VELOCITY, warmup, s.frames, ts, p);
 
-		captureMotionTrial("orig", 5, ORIG_FLAGS, warmup, s.frames, ts, p);
-		captureMotionTrial("legacyrepro_clamp", 5, L | EVAL_LEGACY_REPROJECTION | EVAL_NEIGHBOR_CLAMP, warmup, s.frames, ts, p);
+		if (EVAL_RUN_MOTION)
+		{
+			captureMotionTrial("default", 5, L, warmup, s.frames, ts, p);
+			captureMotionTrial("clamp", 5, L | EVAL_NEIGHBOR_CLAMP, warmup, s.frames, ts, p);
+			captureMotionTrial("noalpha", 5, L | EVAL_NO_MOTION_ALPHA, warmup, s.frames, ts, p);
+			captureMotionTrial("fixedfloor", 5, L | EVAL_FIXED_VARIANCE_FLOOR, warmup, s.frames, ts, p);
+			captureMotionTrial("noclass", 5, L | EVAL_NO_CLASS_TEST, warmup, s.frames, ts, p);
+			captureMotionTrial("legacyrepro", 5, L | EVAL_LEGACY_REPROJECTION, warmup, s.frames, ts, p);
+			captureMotionTrial("legacyvel", 5, L | EVAL_LEGACY_VELOCITY, warmup, s.frames, ts, p);
+
+			captureMotionTrial("orig", 5, ORIG_FLAGS, warmup, s.frames, ts, p);
+			captureMotionTrial("legacyrepro_clamp", 5, L | EVAL_LEGACY_REPROJECTION | EVAL_NEIGHBOR_CLAMP, warmup, s.frames, ts, p);
+		}
+
+		if (EVAL_RUN_CAP_MOTION)
+		{
+			captureMotionTrial("regress", 5, L, warmup, s.frames, ts, p);
+			for (uint32_t c : { 16u, 32u, 64u })
+				captureMotionTrial("cap" + std::to_string(c), 5, L | capBits(c), warmup, s.frames, ts, p);
+			for (uint32_t c : { 16u, 32u })
+				captureMotionTrial("capS" + std::to_string(c), 5, L | capBits(c) | EVAL_CAP_SCALED_FLOOR, warmup, s.frames, ts, p);
+		}
 	}
 }
 
@@ -469,18 +501,27 @@ void application::runStepEvaluation()
 	for (const stepCfg& s : std::initializer_list<stepCfg>{ { "up", 1.0f, 4.0f }, { "down", 1.0f, 0.25f } })
 	{
 		const std::string p = std::string("eval/s_") + s.name;
+		const std::string ra = std::string("eval/sref_") + s.name + "_a.bin";
+		const std::string rb = std::string("eval/sref_") + s.name + "_b.bin";
 		applyEvalPose();
-		captureReference(REF_FRAMES_STATIC, L | lightScaleBits(s.after), 9000000, std::string("eval/sref_") + s.name + "_a.bin");
-		captureReference(REF_FRAMES_STATIC, L | lightScaleBits(s.after), 9500000, std::string("eval/sref_") + s.name + "_b.bin");
+		if (!std::filesystem::exists(ra)) captureReference(REF_FRAMES_STATIC, L | lightScaleBits(s.after), 9000000, ra);
+		if (!std::filesystem::exists(rb)) captureReference(REF_FRAMES_STATIC, L | lightScaleBits(s.after), 9500000, rb);
 
-		captureLightStepTrial("oracle", 5, L, warmup, s.before, s.after, true, after, p);
-		captureLightStepTrial("default", 5, L, warmup, s.before, s.after, false, after, p);
-		captureLightStepTrial("clamp", 5, L | EVAL_NEIGHBOR_CLAMP, warmup, s.before, s.after, false, after, p);
-		captureLightStepTrial("temporal", 0, L, warmup, s.before, s.after, false, after, p);
-		captureLightStepTrial("orig", 5, ORIG_FLAGS, warmup, s.before, s.after, false, after, p);
+		if (EVAL_RUN_STEP)
+		{
+			captureLightStepTrial("oracle", 5, L, warmup, s.before, s.after, true, after, p);
+			captureLightStepTrial("default", 5, L, warmup, s.before, s.after, false, after, p);
+			captureLightStepTrial("clamp", 5, L | EVAL_NEIGHBOR_CLAMP, warmup, s.before, s.after, false, after, p);
+			captureLightStepTrial("temporal", 0, L, warmup, s.before, s.after, false, after, p);
+			captureLightStepTrial("orig", 5, ORIG_FLAGS, warmup, s.before, s.after, false, after, p);
+		}
+		if (EVAL_RUN_CAP)
+			for (uint32_t c : { 16u, 32u, 64u })
+				captureLightStepTrial("cap" + std::to_string(c), 5, L | capBits(c), warmup, s.before, s.after, false, after, p);
+			for (uint32_t c : { 16u, 32u })
+			captureLightStepTrial("capS" + std::to_string(c), 5, L | capBits(c) | EVAL_CAP_SCALED_FLOOR, warmup, s.before, s.after, false, after, p);
 	}
 }
-
 void application::captureLightStepTrial(const std::string& tag, int lastPass, uint32_t flags, uint32_t warmup, float scaleBefore, float scaleAfter, bool oracleReset, const std::vector<uint32_t>& after, const std::string& prefix)
 {
 	applyEvalPose();                    // static camera, previous matrices = current
