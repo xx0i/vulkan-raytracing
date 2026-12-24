@@ -124,6 +124,9 @@ void main()
 
     vec2 currentUV = (vec2(pixelCoords) + 0.5) / vec2(imageSize);
 
+    // Variance is passed between à-trous passes in the alpha channel. Bit 4096 = old filter.
+    bool carry = (pc.evalFlags & 4096u) == 0u;
+
     // G-buffer Reads
     vec4 normalAndDepth = imageLoad(gbufferNormalImage, pixelCoords);
     vec3 centerNormal   = normalize(normalAndDepth.rgb * 2.0 - 1.0);
@@ -212,7 +215,7 @@ void main()
             }
             else
             {
-                // ---- tap-validated bilinear reprojection (new default) ----
+                // ---- tap-validated bilinear reprojection (default) ----
                 ivec2 rightCoord = clamp(pixelCoords + ivec2(1, 0), ivec2(0), imageSize - ivec2(1));
                 ivec2 topCoord   = clamp(pixelCoords + ivec2(0, 1), ivec2(0), imageSize - ivec2(1));
                 float depthGrad = max(abs(imageLoad(gbufferNormalImage, rightCoord).a - centerDepth),
@@ -270,19 +273,19 @@ void main()
 
         historyLength = min(historyLength + 1.0, historyCap());
         float alpha = 1.0 / historyLength;
-	if ((pc.evalFlags & 256u) == 0u)
-	{
-    	    float moving   = clamp(length(velocityPixels) / 0.5, 0.0, 1.0);
-    	    float minAlpha = mix(1.0 / 128.0, 0.15, moving);     // still: long history, moving: about 7 frames
-    	    alpha = max(alpha, minAlpha);
-	}
+        if ((pc.evalFlags & 256u) == 0u)
+        {
+            float moving   = clamp(length(velocityPixels) / 0.5, 0.0, 1.0);
+            float minAlpha = mix(1.0 / 128.0, 0.15, moving);     // still: long history, moving: about 7 frames
+            alpha = max(alpha, minAlpha);
+        }
 
         currentInputColor.rgb = mix(prevAccum.rgb, currentInputColor.rgb, alpha);
         currentInputColor.a   = historyLength;
 
-	vec4 historyOut = currentInputColor;
-	historyOut.a = centerIsSurface ? historyLength : -historyLength;   // sign encodes class for next frame
-	imageStore(accumulationImage, pixelCoords, historyOut);
+        vec4 historyOut = currentInputColor;
+        historyOut.a = centerIsSurface ? historyLength : -historyLength;   // sign encodes class for next frame
+        imageStore(accumulationImage, pixelCoords, historyOut);
 
         // Spatial variance estimation for low history lengths
         if (historyLength < 4.0)
@@ -321,14 +324,18 @@ void main()
             filteredVariance = max(0.0, accumulatedMoments.y - accumulatedMoments.x * accumulatedMoments.x);
         }
 
+        // Variance of the accumulated mean, not of one sample. Bit 8192 = old behaviour.
+        if ((pc.evalFlags & 8192u) == 0u)
+            filteredVariance *= max(1.0 / historyLength, alpha / (2.0 - alpha));
+
         // Higher floor for low history forces higher initial spatial blur around lights
         float minVarianceFloor = (historyLength < 8.0) ? 0.1 : 0.02;
 
         if ((pc.evalFlags & 512u) == 0u)
-	{
-    		float ramp = ((pc.evalFlags & 1024u) != 0u) ? max(0.5 * historyCap() - 4.0, 1.0) : 60.0;
-    		minVarianceFloor = mix(0.1, 0.005, clamp((historyLength - 4.0) / ramp, 0.0, 1.0));
-	}
+        {
+            float ramp = ((pc.evalFlags & 1024u) != 0u) ? max(0.5 * historyCap() - 4.0, 1.0) : 60.0;
+            minVarianceFloor = mix(0.1, 0.005, clamp((historyLength - 4.0) / ramp, 0.0, 1.0));
+        }
 
         filteredVariance = max(filteredVariance, minVarianceFloor);
 
@@ -338,15 +345,19 @@ void main()
             vec4(accumulatedMoments, filteredVariance, historyLength)
         );
 
-	vec4 outColor = currentInputColor;
-	if (pc.isFinalPass == 1)
-	{
-	    outColor.rgb *= centerAlbedo;
-	    if ((pc.evalFlags & 1u) == 0u)
-	    {
-		outColor.rgb = tonemapReinhard(outColor.rgb);
-	    }
-	}
+        vec4 outColor = currentInputColor;
+
+        // Hand the variance to the first à-trous pass (only when one follows)
+        if (carry && pc.isFinalPass == 0) outColor.a = filteredVariance;
+
+        if (pc.isFinalPass == 1)
+        {
+            outColor.rgb *= centerAlbedo;
+            if ((pc.evalFlags & 1u) == 0u)
+            {
+                outColor.rgb = tonemapReinhard(outColor.rgb);
+            }
+        }
         imageStore(outputImage, pixelCoords, outColor);
         return;
     }
@@ -367,6 +378,9 @@ void main()
     const float sigmaDepth = 0.5;
     const float sigmaColor = 4.0; // Scaled for perceptual luminance
 
+    if (carry) filteredVariance = currentInputColor.a;
+    float varSum = 0.0;
+
     float cappedVariance = min(filteredVariance, 2.0);
     float phiLuminance   = max(0.05, sigmaColor * sqrt(max(1e-4, cappedVariance)));
 
@@ -382,9 +396,10 @@ void main()
                 imageSize - ivec2(1)
             );
 
-	    if (isSurface(imageLoad(gbufferAlbedoImage, neighborCoords).a) != centerIsSurface) continue;
+            if (isSurface(imageLoad(gbufferAlbedoImage, neighborCoords).a) != centerIsSurface) continue;
 
-            vec3 neighborColor = imageLoad(inputImage, neighborCoords).rgb;
+            vec4 neighbor      = imageLoad(inputImage, neighborCoords);
+            vec3 neighborColor = neighbor.rgb;
             float neighborLum  = getPerceptualLuminance(neighborColor);
 
             vec4 neighborND = imageLoad(gbufferNormalImage, neighborCoords);
@@ -400,6 +415,7 @@ void main()
 
             filteredColor += neighborColor * weight;
             totalWeight   += weight;
+            varSum        += weight * weight * neighbor.a;
         }
     }
 
@@ -413,12 +429,9 @@ void main()
         if ((pc.evalFlags & 1u) == 0u)
         {
             filteredColor = tonemapReinhard(filteredColor);
-	}
+        }
     }
 
-    imageStore(
-        outputImage,
-        pixelCoords,
-        vec4(filteredColor, historyLength)
-    );
+    float outVar = (totalWeight > EPSILON) ? varSum / (totalWeight * totalWeight) : filteredVariance;
+    imageStore(outputImage, pixelCoords, vec4(filteredColor, carry ? outVar : historyLength));
 }

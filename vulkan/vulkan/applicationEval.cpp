@@ -16,17 +16,19 @@ namespace
 	constexpr bool EVAL_RUN_MINI = false; // references + raw + temporal only
 	constexpr bool MOTION_REPEAT_TEST = false;
 	constexpr bool EVAL_RUN_STEP = false;
-	constexpr bool EVAL_RUN_CAP = true;
+	constexpr bool EVAL_RUN_CAP = false;
 	constexpr bool EVAL_RUN_CAP_MOTION = false;
+	constexpr bool EVAL_RUN_ML = false;
+	constexpr bool EVAL_RUN_VAR = true;
 
 	constexpr uint32_t ORIG_FLAGS = EVAL_LINEAR_OUTPUT | EVAL_LEGACY_REPROJECTION | EVAL_LEGACY_VELOCITY |
 		EVAL_NEIGHBOR_CLAMP | EVAL_NO_CLASS_TEST | EVAL_NO_MOTION_ALPHA |
-		EVAL_FIXED_VARIANCE_FLOOR;
-	constexpr uint32_t REF_FRAMES_STATIC = 4096;    // per half: 4096 for the final run
+		EVAL_FIXED_VARIANCE_FLOOR | EVAL_NO_VAR_PROPAGATION | EVAL_NO_VAR_SCALING;
+	constexpr uint32_t REF_FRAMES_STATIC = 64;    // per half: 4096 for the final run
 	constexpr uint32_t REF_FRAMES_MOTION = 1024;     // per pose: 1024 for the final run
 
-	constexpr int EVAL_POSE = 1;
-	constexpr const char* EVAL_TAG = "eval-final-v1";   // free text: change it when something the folder doesn't capture changes
+	constexpr int EVAL_POSE = 0;
+	constexpr const char* EVAL_TAG = "eval-final-v2";   // free text: change it when something the folder doesn't capture changes
 
 	uint32_t lightScaleBits(float s) { return uint32_t(std::lround(s * 32.0f)) << EVAL_LIGHT_SCALE_SHIFT; }
 	uint32_t capBits(uint32_t c) { return c << EVAL_HISTORY_CAP_SHIFT; }
@@ -68,9 +70,17 @@ void application::runEvaluation()
 
 	if (!std::filesystem::exists("eval/ref_a.bin"))
 	{
-		captureReference(REF_FRAMES_STATIC, EVAL_LINEAR_OUTPUT, 1000000, "eval/ref_a.bin");
-		captureReference(REF_FRAMES_STATIC, EVAL_LINEAR_OUTPUT, 3000000, "eval/ref_b.bin");
+		captureReference(REF_FRAMES_STATIC, EVAL_LINEAR_OUTPUT | EVAL_ALL_LIGHTS, 1000000, "eval/ref_a.bin");
+		captureReference(REF_FRAMES_STATIC, EVAL_LINEAR_OUTPUT | EVAL_ALL_LIGHTS, 3000000, "eval/ref_b.bin");
 	}
+
+	applyEvalPose();
+	const std::vector<uint32_t> cp = { 1, 2, 4, 8, 16, 32, 64, 128 };
+	const uint32_t L = EVAL_LINEAR_OUTPUT;
+
+	captureTrial("full", 5, L, { 1, 128 }, false);
+	captureTrial("full_old", 5, L | EVAL_NO_VAR_PROPAGATION | EVAL_NO_VAR_SCALING, { 1, 128 }, false);
+	return;
 
 	if (EVAL_RUN_STATIC)
 	{
@@ -97,7 +107,7 @@ void application::runEvaluation()
 		captureReference(REF_FRAMES_STATIC * 2, L | EVAL_AREA_SAMPLING, 7000000, "eval/ref_area.bin");
 	}
 
-	if (EVAL_RUN_MOTION || EVAL_RUN_CAP_MOTION)
+	if (EVAL_RUN_MOTION || EVAL_RUN_CAP_MOTION || (EVAL_RUN_VAR && EVAL_POSE == 0))
 	{
 		runMotionEvaluation();
 		applyEvalPose();
@@ -121,6 +131,35 @@ void application::runEvaluation()
 		captureTrial("full_regress", 5, L, cp, false);
 		for (uint32_t c : { 16u, 32u })
 			captureTrial("full_capS" + std::to_string(c), 5, L | capBits(c) | EVAL_CAP_SCALED_FLOOR, cp, false);
+	}
+
+	if (EVAL_RUN_ML)
+	{
+		applyEvalPose();
+		const std::vector<uint32_t> cp = { 1, 2, 4, 8, 16, 32, 64, 128 };
+		const uint32_t L = EVAL_LINEAR_OUTPUT;
+		captureTrial("raw", 0, L, cp, true);
+		captureTrial("temporal", 0, L, cp, false);
+		captureTrial("full", 5, L, cp, false);
+		captureTrial("full_clamp", 5, L | EVAL_NEIGHBOR_CLAMP, cp, false);
+		captureTrial("full_capS16", 5, L | capBits(16) | EVAL_CAP_SCALED_FLOOR, cp, false);
+		captureTrial("raw_all", 0, L | EVAL_ALL_LIGHTS, cp, true);
+		captureTrial("temporal_all", 0, L | EVAL_ALL_LIGHTS, cp, false);
+		captureTrial("full_all", 5, L | EVAL_ALL_LIGHTS, cp, false);
+		captureTrial("full_var", 5, L | 4096u, cp, false);
+		captureTrial("full_varN", 5, L | 4096u | 8192u, cp, false);
+		captureTrial("full_all_var", 5, L | 4096u | EVAL_ALL_LIGHTS, cp, false);
+		captureTrial("full_all_varN", 5, L | 4096u | 8192u | EVAL_ALL_LIGHTS, cp, false);
+	}
+
+	if (EVAL_RUN_VAR)
+	{
+		applyEvalPose();
+		const std::vector<uint32_t> cp = { 1, 2, 4, 8, 16, 32, 64, 128 };
+		const uint32_t L = EVAL_LINEAR_OUTPUT;
+		captureTrial("full_var", 5, L | 4096u, cp, false);
+		captureTrial("full_varN", 5, L | 4096u | 8192u, cp, false);
+		captureTrial("full_var2", 5, L | 4096u | 8192u | 16384u, cp, false);
 	}
 
 	if (EVAL_RUN_AREA)
@@ -313,9 +352,9 @@ void application::captureMotionReferences(const std::vector<float>& ts, uint32_t
 	}
 }
 
-void application::captureSpatialOnly(const std::vector<float>& ts) // full pipeline, no history
+void application::captureSpatialOnly(const std::vector<float>& ts, uint32_t flags, const std::string& tag) // no history
 {
-	evalLastPass = 5; evalFlags = EVAL_LINEAR_OUTPUT;
+	evalLastPass = 5; evalFlags = flags;
 	for (size_t j = 0; j < ts.size(); ++j)
 	{
 		setPoseOnPath(ts[j]);
@@ -324,7 +363,7 @@ void application::captureSpatialOnly(const std::vector<float>& ts) // full pipel
 		frameCounter = 0; totalFrameCount = 0;
 		drawFrameRayTracing();
 		vkDeviceWaitIdle(device);
-		writeRaw("eval/m_nohistory_t" + std::to_string(j) + ".bin", readbackRGBA16F(computeImageB));
+		writeRaw("eval/m_" + tag + "_t" + std::to_string(j) + ".bin", readbackRGBA16F(computeImageB));
 	}
 }
 
@@ -416,7 +455,10 @@ void application::runMotionEvaluation()
 		captureMotionReferences(ts, REF_FRAMES_MOTION);
 
 	if (EVAL_RUN_MOTION)
-		captureSpatialOnly(ts);
+		captureSpatialOnly(ts, L, "nohistory");
+
+	if (EVAL_RUN_VAR)    
+		captureSpatialOnly(ts, L | 4096u, "nohistory_var");
 
 	struct speedCfg { const char* name; uint32_t frames; };
 	for (const speedCfg& s : std::initializer_list<speedCfg>{ { "slow", 192 }, { "fast", 48 } })
@@ -444,6 +486,13 @@ void application::runMotionEvaluation()
 				captureMotionTrial("cap" + std::to_string(c), 5, L | capBits(c), warmup, s.frames, ts, p);
 			for (uint32_t c : { 16u, 32u })
 				captureMotionTrial("capS" + std::to_string(c), 5, L | capBits(c) | EVAL_CAP_SCALED_FLOOR, warmup, s.frames, ts, p);
+		}
+
+		if (EVAL_RUN_VAR)
+		{
+			captureMotionTrial("var", 5, L | 4096u, warmup, s.frames, ts, p);
+			captureMotionTrial("varN", 5, L | 4096u | 8192u, warmup, s.frames, ts, p);
+			captureMotionTrial("var2", 5, L | 4096u | 8192u | 16384u, warmup, s.frames, ts, p);
 		}
 	}
 }

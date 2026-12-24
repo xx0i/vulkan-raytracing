@@ -23,7 +23,8 @@ ORDER = [
     'full_legacyvel', 'full_legacyrepro',
     'orig', 'orig_legacylen', 'area_full',                     # original pipeline, Catmull-Rom ablation, area sampling
     'full_cap16', 'full_cap32', 'full_cap64',
-    'full_capS16', 'full_capS32'
+    'full_capS16', 'full_capS32',
+    'full_var', 'full_varN', 'full_var2'
 ]
 LUM = np.array([0.2126, 0.7152, 0.0722])
 

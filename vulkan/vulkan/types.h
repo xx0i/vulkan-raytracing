@@ -233,3 +233,6 @@ constexpr uint32_t EVAL_FIXED_VARIANCE_FLOOR = 1u << 9;   // old 0.1 / 0.02 step
 constexpr uint32_t EVAL_LIGHT_SCALE_SHIFT = 16;   // bits 16-23: emitter scale in 1/32 units (0 = 1.0)
 constexpr uint32_t EVAL_HISTORY_CAP_SHIFT = 24;   // bits 24-31: history cap in frames (0 = 128)
 constexpr uint32_t EVAL_CAP_SCALED_FLOOR = 1024u;
+constexpr uint32_t EVAL_ALL_LIGHTS = 2048u;
+constexpr uint32_t EVAL_NO_VAR_PROPAGATION = 4096u;
+constexpr uint32_t EVAL_NO_VAR_SCALING = 8192u;

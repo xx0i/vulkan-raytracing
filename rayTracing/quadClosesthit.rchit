@@ -258,6 +258,15 @@ vec3 sampleLightArea(vec3 hitPos, vec3 N, vec3 albedo, quad lightQuad, material 
     return ((lightMat.emission.rgb * lightMat.emission.a) * evalLightScale()) * (max(albedo, vec3(0.0)) / PI) * cosSurface / pdfSolid;
 }
 
+vec3 sampleOneLight(vec3 hitPos, vec3 N, vec3 albedo, uint idx, vec2 uv)
+{
+    quad     lq = quads.q[aabbObjs.aabbObj[idx].geoIndex];
+    material lm = materials.m[idx];
+    if ((pc.evalFlags & 2u) != 0u)
+        return sampleLightArea(hitPos, N, albedo, lq, lm, uv);
+    return sampleLightSolidAngle(hitPos, N, albedo, lq, lm, uv);
+}
+
 void main()
 {
     payload.hit = true;
@@ -267,10 +276,14 @@ void main()
     uint instanceID = gl_InstanceCustomIndexEXT;
     aabbObject obj  = aabbObjs.aabbObj[instanceID]; 
 
+    uint lightInfo  = materials.m[0].padding;
+    uint lightFirst = lightInfo >> 16u;
+    uint lightCount = lightInfo & 0xFFFFu;
+
     uint matIdx = obj.matIndex;
-    if (instanceID < 6) 
+    if (instanceID < 6 || lightCount > 0u)
     {
-        matIdx = instanceID; 
+    	matIdx = instanceID;
     }
 
     material mat = materials.m[matIdx];    
@@ -341,7 +354,26 @@ void main()
     // 4. NEXT EVENT ESTIMATION (solid-angle sampled, stratified)
     // ==================================================
     quad lightQuad; material lightMat;
-    if (findLight(lightQuad, lightMat))
+    if (lightCount > 0u)
+    {
+        if ((pc.evalFlags & 2048u) != 0u)
+        {
+            // check mode: one sample from EVERY light (slow, for validation only)
+            for (uint i = 0u; i < lightCount; ++i)
+            {
+                vec2 uv = vec2(randomFloat(seed), randomFloat(seed));
+                payload.directLight += sampleOneLight(hitPos, N, mat.albedo.rgb, lightFirst + i, uv);
+            }
+        }
+        else
+        {
+            // one light picked uniformly, one shadow ray; divide by pdf = 1/lightCount
+            uint pick = min(uint(randomFloat(seed) * float(lightCount)), lightCount - 1u);
+            vec2 uv   = vec2(randomFloat(seed), randomFloat(seed));
+            payload.directLight = sampleOneLight(hitPos, N, mat.albedo.rgb, lightFirst + pick, uv) * float(lightCount);
+        }
+     } 
+    else if (findLight(lightQuad, lightMat))
     {
         vec3 directLightAccum = vec3(0.0);
 

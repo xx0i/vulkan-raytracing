@@ -1,4 +1,5 @@
 #include "Application.h"
+#include <random>
 
 // ============================================================
 // scene construction
@@ -348,7 +349,64 @@ void application::drawShapes()
 		missShaderColouring = 0;
 
 		break;
+	
+	case 13: // many-light Cornell box
+	{
+		quads =
+		{
+			{ { -1.3535f, -0.8535f, 0.0f }, 0.0f, { 1.4142f,  1.4142f, 0.0f }, 0.0f, { 0.0f, 0.0f, 2.0f }, 0.0f },
+			{ { -1.3535f, -0.8535f, 2.0f }, 0.0f, { 1.4142f, -1.4142f, 0.0f }, 0.0f, { 0.0f, 0.0f, -2.0f }, 0.0f },
+			{ { 0.0607f, -2.2677f, 2.0f }, 0.0f, { 1.4142f,  1.4142f, 0.0f }, 0.0f, { 0.0f, 0.0f, -2.0f }, 0.0f },
+			{ { -1.3535f, -0.8535f, 0.0f }, 0.0f, { 1.4142f, -1.4142f, 0.0f }, 0.0f, { 1.4142f,  1.4142f, 0.0f }, 0.0f },
+			{ { -1.3535f, -0.8535f, 2.0f }, 0.0f, { 1.4142f,  1.4142f, 0.0f }, 0.0f, { 1.4142f, -1.4142f, 0.0f }, 0.0f },
+		};
+		makeRotatedBox({ -0.6f, -1.0f, 0.0f }, { 0.1f, -0.3f, 1.5f }, glm::radians(15.0f));
+		makeBox({ 0.4f, -1.2f, 0.0f }, { 1.0f, -0.5f, 0.8f });
 
+		materials =
+		{
+			{{0.12f, 0.45f, 0.15f, 1.0f}, 0.0f, 0.0f, materialType::lambertian},
+			{{0.73f, 0.73f, 0.73f, 1.0f}, 0.0f, 0.0f, materialType::lambertian},
+			{{0.65f, 0.05f, 0.05f, 1.0f}, 0.0f, 0.0f, materialType::lambertian},
+			{{0.73f, 0.73f, 0.73f, 1.0f}, 0.0f, 0.0f, materialType::lambertian},
+			{{0.73f, 0.73f, 0.73f, 1.0f}, 0.0f, 0.0f, materialType::lambertian},
+		};
+		// boxes are white; pad BEFORE adding lights so materials[i] stays matched to quads[i]
+		while (materials.size() < quads.size())
+			materials.push_back({ { 0.73f, 0.73f, 0.73f, 1.0f }, 0.0f, 0.0f, materialType::lambertian });
+
+		constexpr int   N = 6;                              // 36 lights
+		constexpr float side = 0.1f, spacing = 0.3f;
+		constexpr float totalPower = 4.0f * 0.64f;          // radiance * area of case 12's light
+		const glm::vec3 a(0.7071068f, -0.7071068f, 0.0f);   // room axes (rotated 45 degrees)
+		const glm::vec3 b(0.7071068f, 0.7071068f, 0.0f);
+		const glm::vec3 ceiling(0.0607f, -0.8535f, 1.9999f);
+
+		std::mt19937 rng(1234);                             // fixed seed: same scene every run
+		std::uniform_real_distribution<float> U(0.0f, 1.0f);
+		std::vector<float> weight(N * N);
+		float sum = 0.0f;
+		for (float& w : weight) { w = std::pow(10.0f, U(rng)); sum += w; }
+		const float scale = totalPower / (sum * side * side);
+
+		for (int i = 0; i < N; ++i)
+			for (int j = 0; j < N; ++j)
+			{
+				const glm::vec3 centre = ceiling + a * ((i - (N - 1) * 0.5f) * spacing)
+					+ b * ((j - (N - 1) * 0.5f) * spacing);
+				const glm::vec3 u = a * side, v = -b * side; // u x v points down
+				quads.push_back({ centre - 0.5f * (u + v), 0.0f, u, 0.0f, v, 0.0f });
+				materials.push_back({ {1.0f, 1.0f, 1.0f, 1.0f}, 0.0f, 0.0f, materialType::diffuseLight, 0,
+									  {1.0f, 1.0f, 1.0f, scale * weight[i * N + j]}, 0.0f });
+			}
+
+		// packs (first light index << 16 | light count) into the unused padding field
+		materials[0] = { {0.12f, 0.45f, 0.15f, 1.0f}, 0.0f, 0.0f, materialType::lambertian,
+						 (uint32_t(quads.size() - N * N) << 16) | uint32_t(N * N) };
+
+		missShaderColouring = 0;
+		break;
+	}
 
 	default:
 		break;
