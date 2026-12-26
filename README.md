@@ -47,12 +47,12 @@ graph TD
 ## Performance Benchmarks
 *Benchmarked on [NVIDIA GeForce RTX 4070 Laptop GPU / Intel(R) UHD Graphics] | Cornell Box Scene | 1 SPP Path Tracing + 4 À-Trous Denoising Passes*
 
-| Resolution | Total GPU Time | Ray Tracing Pass | Compute Pass | ImGui / Composite | Target FPS |
+| Resolution | Total GPU Time | Ray Tracing Pass | Compute Pass | ImGui / Composite | Throughput (1000/t) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **720p** *(1280x720)* | **2.180 ms** | 0.857 ms | 1.316 ms | 0.007 ms | ~459.1 FPS |
-| **1080p** *(1920x1080)* | **4.711 ms** | 1.751 ms | 2.952 ms | 0.007 ms | ~212.3 FPS |
-| **1440p** *(2560x1440)* | **8.236 ms** | 2.998 ms | 5.230 ms | 0.007 ms | ~121.0 FPS |
-| **4K** *(3840x2160)* | **18.827 ms** | 9.968 ms | 8.852 ms | 0.007 ms | ~53.0 FPS |
+| **720p** *(1280x720)* | **5.684 ± 0.193 ms** | 4.239 ± 0.085 ms | 1.437 ± 0.170 ms | 0.007 ± 0.000 ms | ~175.9 FPS |
+| **1080p** *(1920x1080)* | **12.338 ± 0.130 ms** | 9.242 ± 0.120 ms | 3.087 ± 0.044 ms | 0.008 ± 0.013 ms | ~81.1 FPS |
+| **1440p** *(2560x1440)* | **23.069 ± 0.826 ms** | 17.257 ± 0.694 ms | 5.805 ± 0.366 ms | 0.008 ± 0.001 ms | ~43.3 FPS |
+| **4K** *(3840x2160)* | **53.603 ± 1.045 ms** | 39.769 ± 0.803 ms | 13.826 ± 1.307 ms | 0.008 ± 0.001 ms | ~18.7 FPS |
 
 * "Timestamps recorded using Vulkan VkQueryPool GPU timestamp queries (vkCmdWriteTimestamp) around pass execution boundaries to eliminate CPU overhead."
 
