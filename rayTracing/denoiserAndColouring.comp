@@ -154,8 +154,8 @@ void main()
         vec2 velocityUV     = velocityPixels / vec2(imageSize);
         vec2 prevUV         = currentUV - velocityUV;
         float motionVectorLen = length(velocityUV);
-        bool classStrict = (pc.evalFlags & 64u) == 0u && length(velocityPixels) > 0.25;
-
+        bool classStrict = (pc.evalFlags & 32768u) != 0u && (pc.evalFlags & 64u) == 0u && length(velocityPixels) > 0.25;
+        
         vec4 prevAccum = vec4(0.0);
 
         // Suppress HDR outliers in moment calculation

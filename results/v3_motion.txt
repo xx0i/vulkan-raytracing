@@ -1,0 +1,70 @@
+== no history (spatial filter only) ==
+nohistory    relMSE  0.0040 | PSNR  35.49 | halo PSNR  26.32 | energy 0.964 | per-pose PSNR 35.47 35.34 35.53 35.47 35.68 35.45
+
+== slow motion ==
+default      relMSE  0.0093 | PSNR  35.97 | halo PSNR  27.10 | energy 1.012 | per-pose PSNR 35.83 35.83 36.01 36.03 36.04 36.07
+             history length: mean  127.6 | 10th pct  128.0
+clamp        relMSE  0.0080 | PSNR  35.06 | halo PSNR  27.61 | energy 0.966 | per-pose PSNR 34.83 34.89 35.12 35.13 35.18 35.22
+             history length: mean  127.6 | 10th pct  128.0
+noalpha      relMSE  0.0441 | PSNR  33.13 | halo PSNR  21.87 | energy 1.040 | per-pose PSNR 34.29 33.48 33.09 32.80 32.61 32.49
+             history length: mean  127.6 | 10th pct  128.0
+fixedfloor   relMSE  0.0093 | PSNR  35.95 | halo PSNR  27.09 | energy 1.013 | per-pose PSNR 35.81 35.81 35.99 36.00 36.02 36.05
+             history length: mean  127.6 | 10th pct  128.0
+noclass      relMSE  0.0138 | PSNR  35.68 | halo PSNR  26.34 | energy 1.015 | per-pose PSNR 35.55 35.58 35.71 35.71 35.75 35.77
+             history length: mean  127.6 | 10th pct  128.0
+tclass       relMSE  0.0070 | PSNR  36.10 | halo PSNR  27.50 | energy 1.008 | per-pose PSNR 36.06 36.08 36.20 36.13 36.04 36.09
+             history length: mean  127.6 | 10th pct  128.0
+legacyrepro  relMSE 7607.6738 | PSNR  16.39 | halo PSNR  13.42 | energy 18.573 | per-pose PSNR 28.23 19.35 15.31 13.09 11.66 10.70
+             history length: mean  113.2 | 10th pct   60.7
+legacyvel    relMSE  0.0080 | PSNR  36.03 | halo PSNR  27.42 | energy 1.013 | per-pose PSNR 35.89 35.83 36.11 36.10 36.12 36.15
+             history length: mean  127.7 | 10th pct  128.0
+legacyrepro_clamp relMSE  0.0603 | PSNR  31.97 | halo PSNR  23.14 | energy 0.898 | per-pose PSNR 32.24 31.70 31.90 31.98 32.02 31.97
+             history length: mean  113.2 | 10th pct   60.7
+orig         relMSE  0.1362 | PSNR  25.52 | halo PSNR  17.41 | energy 0.865 | per-pose PSNR 25.67 25.61 25.56 25.51 25.41 25.38
+             history length: mean  122.3 | 10th pct  128.0
+cap16        relMSE  0.0080 | PSNR  35.96 | halo PSNR  27.18 | energy 1.013 | per-pose PSNR 35.85 35.80 36.00 36.01 36.03 36.05
+             history length: mean   16.0 | 10th pct   16.0
+cap32        relMSE  0.0084 | PSNR  35.95 | halo PSNR  27.14 | energy 1.013 | per-pose PSNR 35.83 35.80 35.99 36.01 36.02 36.04
+             history length: mean   31.9 | 10th pct   32.0
+cap64        relMSE  0.0094 | PSNR  35.97 | halo PSNR  27.10 | energy 1.012 | per-pose PSNR 35.83 35.83 36.01 36.03 36.04 36.07
+             history length: mean   63.8 | 10th pct   64.0
+capS16       relMSE  0.0092 | PSNR  35.98 | halo PSNR  27.14 | energy 1.011 | per-pose PSNR 35.85 35.84 36.03 36.04 36.05 36.08
+             history length: mean   16.0 | 10th pct   16.0
+capS32       relMSE  0.0094 | PSNR  35.97 | halo PSNR  27.11 | energy 1.012 | per-pose PSNR 35.83 35.83 36.02 36.03 36.04 36.07
+             history length: mean   31.9 | 10th pct   32.0
+oldfilter    relMSE  0.0068 | PSNR  34.49 | halo PSNR  26.14 | energy 1.010 | per-pose PSNR 34.48 34.33 34.56 34.59 34.50 34.50
+             history length: mean  127.6 | 10th pct  128.0
+
+== fast motion ==
+default      relMSE  0.0033 | PSNR  37.10 | halo PSNR  31.16 | energy 0.997 | per-pose PSNR 36.79 36.74 37.18 37.21 37.28 37.40
+             history length: mean  127.2 | 10th pct  128.0
+clamp        relMSE  0.0040 | PSNR  35.86 | halo PSNR  29.88 | energy 0.960 | per-pose PSNR 35.01 35.68 36.09 36.08 36.11 36.19
+             history length: mean  127.2 | 10th pct  128.0
+noalpha      relMSE  0.0091 | PSNR  35.91 | halo PSNR  28.22 | energy 1.006 | per-pose PSNR 36.67 36.26 36.11 35.69 35.46 35.26
+             history length: mean  127.2 | 10th pct  128.0
+fixedfloor   relMSE  0.0033 | PSNR  37.08 | halo PSNR  31.22 | energy 1.000 | per-pose PSNR 36.77 36.73 37.16 37.19 37.26 37.38
+             history length: mean  127.2 | 10th pct  128.0
+noclass      relMSE  0.0038 | PSNR  37.10 | halo PSNR  31.17 | energy 1.002 | per-pose PSNR 36.82 36.83 37.16 37.17 37.26 37.36
+             history length: mean  127.2 | 10th pct  128.0
+tclass       relMSE  0.0036 | PSNR  36.08 | halo PSNR  27.31 | energy 0.992 | per-pose PSNR 36.17 35.66 36.13 36.22 36.12 36.16
+             history length: mean  127.1 | 10th pct  128.0
+legacyrepro  relMSE  0.0339 | PSNR  31.10 | halo PSNR  29.14 | energy 1.061 | per-pose PSNR 35.72 34.35 32.58 30.28 27.89 25.77
+             history length: mean  120.5 | 10th pct  114.3
+legacyvel    relMSE  0.0056 | PSNR  36.44 | halo PSNR  28.48 | energy 1.005 | per-pose PSNR 36.23 36.18 36.48 36.56 36.53 36.66
+             history length: mean  127.7 | 10th pct  128.0
+legacyrepro_clamp relMSE  0.0068 | PSNR  34.07 | halo PSNR  27.89 | energy 0.914 | per-pose PSNR 33.44 34.00 34.27 34.18 34.20 34.32
+             history length: mean  120.5 | 10th pct  114.3
+orig         relMSE  0.0893 | PSNR  26.08 | halo PSNR  18.20 | energy 0.869 | per-pose PSNR 26.68 26.20 26.01 25.92 25.83 25.85
+             history length: mean  123.3 | 10th pct  128.0
+cap16        relMSE  0.0034 | PSNR  36.93 | halo PSNR  30.61 | energy 1.001 | per-pose PSNR 36.65 36.57 37.00 37.02 37.09 37.21
+             history length: mean   16.0 | 10th pct   16.0
+cap32        relMSE  0.0034 | PSNR  37.00 | halo PSNR  30.92 | energy 1.001 | per-pose PSNR 36.70 36.64 37.08 37.10 37.17 37.30
+             history length: mean   31.9 | 10th pct   32.0
+cap64        relMSE  0.0033 | PSNR  37.10 | halo PSNR  31.16 | energy 0.997 | per-pose PSNR 36.79 36.75 37.18 37.21 37.28 37.40
+             history length: mean   63.7 | 10th pct   64.0
+capS16       relMSE  0.0034 | PSNR  37.10 | halo PSNR  31.19 | energy 0.997 | per-pose PSNR 36.79 36.75 37.19 37.21 37.28 37.40
+             history length: mean   16.0 | 10th pct   16.0
+capS32       relMSE  0.0033 | PSNR  37.10 | halo PSNR  31.17 | energy 0.997 | per-pose PSNR 36.79 36.75 37.19 37.21 37.28 37.40
+             history length: mean   31.9 | 10th pct   32.0
+oldfilter    relMSE  0.0057 | PSNR  34.63 | halo PSNR  26.41 | energy 0.999 | per-pose PSNR 34.58 34.37 34.68 34.71 34.68 34.74
+             history length: mean  127.2 | 10th pct  128.0

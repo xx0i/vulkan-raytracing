@@ -10,28 +10,29 @@
 
 namespace 
 {
-	constexpr bool EVAL_RUN_STATIC = false; 
-	constexpr bool EVAL_RUN_MOTION = false; 
+	constexpr bool EVAL_RUN_STATIC = true; 
+	constexpr bool EVAL_RUN_MOTION = true; 
 	constexpr bool EVAL_RUN_AREA = false;
 	constexpr bool EVAL_RUN_MINI = false; // references + raw + temporal only
 	constexpr bool MOTION_REPEAT_TEST = false;
 	constexpr bool EVAL_RUN_STEP = false;
 	constexpr bool EVAL_RUN_CAP = false;
-	constexpr bool EVAL_RUN_CAP_MOTION = false;
+	constexpr bool EVAL_RUN_CAP_MOTION = true;
 	constexpr bool EVAL_RUN_ML = false;
-	constexpr bool EVAL_RUN_VAR = true;
 
 	constexpr uint32_t ORIG_FLAGS = EVAL_LINEAR_OUTPUT | EVAL_LEGACY_REPROJECTION | EVAL_LEGACY_VELOCITY |
 		EVAL_NEIGHBOR_CLAMP | EVAL_NO_CLASS_TEST | EVAL_NO_MOTION_ALPHA |
 		EVAL_FIXED_VARIANCE_FLOOR | EVAL_NO_VAR_PROPAGATION | EVAL_NO_VAR_SCALING;
-	constexpr uint32_t REF_FRAMES_STATIC = 64;    // per half: 4096 for the final run
+	constexpr uint32_t REF_FRAMES_STATIC = 4096;    // per half: 4096 for the final run
 	constexpr uint32_t REF_FRAMES_MOTION = 1024;     // per pose: 1024 for the final run
 
 	constexpr int EVAL_POSE = 0;
-	constexpr const char* EVAL_TAG = "eval-final-v2";   // free text: change it when something the folder doesn't capture changes
+	constexpr const char* EVAL_TAG = "eval-final-v3";   // free text: change it when something the folder doesn't capture changes
 
 	uint32_t lightScaleBits(float s) { return uint32_t(std::lround(s * 32.0f)) << EVAL_LIGHT_SCALE_SHIFT; }
 	uint32_t capBits(uint32_t c) { return c << EVAL_HISTORY_CAP_SHIFT; }
+
+	constexpr uint32_t OLD_FILTER = EVAL_NO_VAR_PROPAGATION | EVAL_NO_VAR_SCALING;
 }
 
 void application::runEvaluation()
@@ -74,14 +75,6 @@ void application::runEvaluation()
 		captureReference(REF_FRAMES_STATIC, EVAL_LINEAR_OUTPUT | EVAL_ALL_LIGHTS, 3000000, "eval/ref_b.bin");
 	}
 
-	applyEvalPose();
-	const std::vector<uint32_t> cp = { 1, 2, 4, 8, 16, 32, 64, 128 };
-	const uint32_t L = EVAL_LINEAR_OUTPUT;
-
-	captureTrial("full", 5, L, { 1, 128 }, false);
-	captureTrial("full_old", 5, L | EVAL_NO_VAR_PROPAGATION | EVAL_NO_VAR_SCALING, { 1, 128 }, false);
-	return;
-
 	if (EVAL_RUN_STATIC)
 	{
 		applyEvalPose();
@@ -104,10 +97,13 @@ void application::runEvaluation()
 
 		captureTrial("area_raw", 0, L | EVAL_AREA_SAMPLING, cp, true);
 		captureTrial("area_full", 5, L | EVAL_AREA_SAMPLING, cp, false);
-		captureReference(REF_FRAMES_STATIC * 2, L | EVAL_AREA_SAMPLING, 7000000, "eval/ref_area.bin");
+		if (!std::filesystem::exists("eval/ref_area.bin"))
+			captureReference(REF_FRAMES_STATIC * 2, L | EVAL_AREA_SAMPLING, 7000000, "eval/ref_area.bin");
+
+		captureTrial("full_old", 5, L | OLD_FILTER, cp, false);
 	}
 
-	if (EVAL_RUN_MOTION || EVAL_RUN_CAP_MOTION || (EVAL_RUN_VAR && EVAL_POSE == 0))
+	if (EVAL_RUN_MOTION || EVAL_RUN_CAP_MOTION)
 	{
 		runMotionEvaluation();
 		applyEvalPose();
@@ -128,7 +124,6 @@ void application::runEvaluation()
 		for (uint32_t c : { 16u, 32u, 64u })
 			captureTrial("full_cap" + std::to_string(c), 5, L | capBits(c), cp, false);
 
-		captureTrial("full_regress", 5, L, cp, false);
 		for (uint32_t c : { 16u, 32u })
 			captureTrial("full_capS" + std::to_string(c), 5, L | capBits(c) | EVAL_CAP_SCALED_FLOOR, cp, false);
 	}
@@ -146,20 +141,6 @@ void application::runEvaluation()
 		captureTrial("raw_all", 0, L | EVAL_ALL_LIGHTS, cp, true);
 		captureTrial("temporal_all", 0, L | EVAL_ALL_LIGHTS, cp, false);
 		captureTrial("full_all", 5, L | EVAL_ALL_LIGHTS, cp, false);
-		captureTrial("full_var", 5, L | 4096u, cp, false);
-		captureTrial("full_varN", 5, L | 4096u | 8192u, cp, false);
-		captureTrial("full_all_var", 5, L | 4096u | EVAL_ALL_LIGHTS, cp, false);
-		captureTrial("full_all_varN", 5, L | 4096u | 8192u | EVAL_ALL_LIGHTS, cp, false);
-	}
-
-	if (EVAL_RUN_VAR)
-	{
-		applyEvalPose();
-		const std::vector<uint32_t> cp = { 1, 2, 4, 8, 16, 32, 64, 128 };
-		const uint32_t L = EVAL_LINEAR_OUTPUT;
-		captureTrial("full_var", 5, L | 4096u, cp, false);
-		captureTrial("full_varN", 5, L | 4096u | 8192u, cp, false);
-		captureTrial("full_var2", 5, L | 4096u | 8192u | 16384u, cp, false);
 	}
 
 	if (EVAL_RUN_AREA)
@@ -173,11 +154,13 @@ void application::runEvaluation()
 			captureTrial("raw", 0, L, cp, true);
 			captureTrial("temporal", 0, L, cp, false);
 			captureTrial("full", 5, L, cp, false);
+			captureTrial("full_old", 5, L | OLD_FILTER, cp, false);
 		}
 
 		captureTrial("area_raw", 0, L | EVAL_AREA_SAMPLING, cp, true);
 		captureTrial("area_full", 5, L | EVAL_AREA_SAMPLING, cp, false);
-		captureReference(REF_FRAMES_STATIC * 2, L | EVAL_AREA_SAMPLING, 7000000, "eval/ref_area.bin");
+		if (!std::filesystem::exists("eval/ref_area.bin"))
+			captureReference(REF_FRAMES_STATIC * 2, L | EVAL_AREA_SAMPLING, 7000000, "eval/ref_area.bin");
 	}
 
 	if (EVAL_RUN_MINI)
@@ -455,10 +438,11 @@ void application::runMotionEvaluation()
 		captureMotionReferences(ts, REF_FRAMES_MOTION);
 
 	if (EVAL_RUN_MOTION)
+	{
 		captureSpatialOnly(ts, L, "nohistory");
-
-	if (EVAL_RUN_VAR)    
-		captureSpatialOnly(ts, L | 4096u, "nohistory_var");
+		captureSpatialOnly(ts, L, "nohistory");
+		captureSpatialOnly(ts, L | OLD_FILTER, "nohistory_old");
+	}
 
 	struct speedCfg { const char* name; uint32_t frames; };
 	for (const speedCfg& s : std::initializer_list<speedCfg>{ { "slow", 192 }, { "fast", 48 } })
@@ -477,22 +461,16 @@ void application::runMotionEvaluation()
 
 			captureMotionTrial("orig", 5, ORIG_FLAGS, warmup, s.frames, ts, p);
 			captureMotionTrial("legacyrepro_clamp", 5, L | EVAL_LEGACY_REPROJECTION | EVAL_NEIGHBOR_CLAMP, warmup, s.frames, ts, p);
+			captureMotionTrial("oldfilter", 5, L | OLD_FILTER, warmup, s.frames, ts, p);
+			captureMotionTrial("tclass", 5, L | EVAL_TEMPORAL_CLASS_TEST, warmup, s.frames, ts, p);
 		}
 
 		if (EVAL_RUN_CAP_MOTION)
 		{
-			captureMotionTrial("regress", 5, L, warmup, s.frames, ts, p);
 			for (uint32_t c : { 16u, 32u, 64u })
 				captureMotionTrial("cap" + std::to_string(c), 5, L | capBits(c), warmup, s.frames, ts, p);
 			for (uint32_t c : { 16u, 32u })
 				captureMotionTrial("capS" + std::to_string(c), 5, L | capBits(c) | EVAL_CAP_SCALED_FLOOR, warmup, s.frames, ts, p);
-		}
-
-		if (EVAL_RUN_VAR)
-		{
-			captureMotionTrial("var", 5, L | 4096u, warmup, s.frames, ts, p);
-			captureMotionTrial("varN", 5, L | 4096u | 8192u, warmup, s.frames, ts, p);
-			captureMotionTrial("var2", 5, L | 4096u | 8192u | 16384u, warmup, s.frames, ts, p);
 		}
 	}
 }
@@ -565,10 +543,12 @@ void application::runStepEvaluation()
 			captureLightStepTrial("orig", 5, ORIG_FLAGS, warmup, s.before, s.after, false, after, p);
 		}
 		if (EVAL_RUN_CAP)
+		{
 			for (uint32_t c : { 16u, 32u, 64u })
 				captureLightStepTrial("cap" + std::to_string(c), 5, L | capBits(c), warmup, s.before, s.after, false, after, p);
 			for (uint32_t c : { 16u, 32u })
-			captureLightStepTrial("capS" + std::to_string(c), 5, L | capBits(c) | EVAL_CAP_SCALED_FLOOR, warmup, s.before, s.after, false, after, p);
+				captureLightStepTrial("capS" + std::to_string(c), 5, L | capBits(c) | EVAL_CAP_SCALED_FLOOR, warmup, s.before, s.after, false, after, p);
+		}
 	}
 }
 void application::captureLightStepTrial(const std::string& tag, int lastPass, uint32_t flags, uint32_t warmup, float scaleBefore, float scaleAfter, bool oracleReset, const std::vector<uint32_t>& after, const std::string& prefix)
@@ -597,5 +577,70 @@ void application::captureLightStepTrial(const std::string& tag, int lastPass, ui
 			writeRaw(prefix + "_" + tag + "_k" + std::to_string(f - warmup) + ".bin", readbackRGBA16F(img));
 			if (post) ++next;
 		}
+	}
+}
+
+void application::runBenchmark()
+{
+	if (swapChainExtent.width != benchWidth || swapChainExtent.height != benchHeight)
+		throw std::runtime_error("bench: swapchain is " + std::to_string(swapChainExtent.width) + "x" +
+			std::to_string(swapChainExtent.height) + ", not the requested size");
+
+	applyEvalPose();
+	evalMode = true;                 // freezes input
+	evalLastPass = 5;
+	resetHistory();
+	frameCounter = 0; totalFrameCount = 0;
+
+	struct Config { const char* name; uint32_t flags; std::vector<double> t[4]; };   // rt, compute, ui, total
+	Config configs[3];
+	configs[0].name = "default";       configs[0].flags = 0;
+	configs[1].name = "old_filter";    configs[1].flags = OLD_FILTER;
+	configs[2].name = "area_sampling"; configs[2].flags = EVAL_AREA_SAMPLING;
+
+	constexpr int ROUNDS = 5, WARMUP = 60, FRAMES = 100;   // interleaved, so thermal drift hits all three
+	for (int round = 0; round < ROUNDS; ++round)
+		for (Config& c : configs)
+		{
+			evalFlags = c.flags;
+			for (int f = 0; f < WARMUP + FRAMES; ++f)
+			{
+				glfwPollEvents();
+				vkWaitForFences(device, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
+				uint64_t q[6] = {};   // from the frame that last used this slot
+				const VkResult r = vkGetQueryPoolResults(device, timeStampQueryPools[currentFrame], 0, 6,
+					sizeof(q), q, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+				if (f >= WARMUP && r == VK_SUCCESS)
+				{
+					auto ms = [&](int a, int b) { return double(q[b] - q[a]) * timestampPeriod / 1e6; };
+					const double rt = ms(0, 1), cs = ms(2, 3), ui = ms(4, 5);
+					c.t[0].push_back(rt); c.t[1].push_back(cs); c.t[2].push_back(ui);
+					c.t[3].push_back(rt + cs + ui);
+				}
+				drawFrameRayTracing();
+			}
+		}
+	vkDeviceWaitIdle(device);
+
+	std::filesystem::create_directories("results");
+	const bool header = !std::filesystem::exists("results/bench.csv");
+	std::ofstream out("results/bench.csv", std::ios::app);
+	if (header) out << "res,config,n,rt_mean,rt_std,cs_mean,cs_std,ui_mean,ui_std,total_mean,total_std\n";
+
+	const std::string res = std::to_string(benchWidth) + "x" + std::to_string(benchHeight);
+	for (const Config& c : configs)
+	{
+		out << res << ',' << c.name << ',' << c.t[0].size();
+		std::printf("%s %-14s n=%zu", res.c_str(), c.name, c.t[0].size());
+		for (const auto& v : c.t)
+		{
+			double mean = 0, var = 0;
+			for (double x : v) mean += x / v.size();
+			for (double x : v) var += (x - mean) * (x - mean) / (v.size() - 1);
+			out << ',' << mean << ',' << std::sqrt(var);
+			std::printf("  %.3f+-%.3f", mean, std::sqrt(var));
+		}
+		out << '\n';
+		std::printf("\n");
 	}
 }

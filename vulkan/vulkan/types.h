@@ -236,3 +236,4 @@ constexpr uint32_t EVAL_CAP_SCALED_FLOOR = 1024u;
 constexpr uint32_t EVAL_ALL_LIGHTS = 2048u;
 constexpr uint32_t EVAL_NO_VAR_PROPAGATION = 4096u;
 constexpr uint32_t EVAL_NO_VAR_SCALING = 8192u;
+constexpr uint32_t EVAL_TEMPORAL_CLASS_TEST = 32768u;

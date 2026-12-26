@@ -9,7 +9,7 @@ def display(x):
     x = np.clip(x, 0, None); x = x / (1.0 + x)
     return np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.power(x, 1 / 2.4) - 0.055)
 
-for tag in ['nohistory', 'nohistory_var']:
+for tag in ['nohistory', 'nohistory_old']:
     ps = []
     for j in range(6):
         r, x = load(f'mref_t{j}'), load(f'm_{tag}_t{j}')

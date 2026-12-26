@@ -26,7 +26,8 @@ void application::windowInitalization()
 {
 	glfwInit();
 	glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-	window = glfwCreateWindow(width, height, "vulkan", nullptr, nullptr);
+	if (benchMode) glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);   // lets the window exceed the desktop size
+	window = glfwCreateWindow(int(benchMode ? benchWidth : width), int(benchMode ? benchHeight : height), "vulkan", nullptr, nullptr);
 	glfwSetWindowUserPointer(window, this);
 	glfwSetFramebufferSizeCallback(window, frameBufferResizeCallback);
 	glfwSetCursorPosCallback(window, mouseCallback);
@@ -122,6 +123,13 @@ void application::vulkanInitalization()
 
 void application::mainLoop()
 {
+	if (benchMode)
+	{
+		runBenchmark();
+		vkDeviceWaitIdle(device);
+		return;
+	}
+
 	while (!glfwWindowShouldClose(window))
 	{
 		if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)

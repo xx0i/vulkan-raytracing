@@ -1,0 +1,94 @@
+\begin{table*}[t]
+\caption{Static ablations, pose~0. PSNR in dB on display-referred images; SSIM, halo PSNR, relMSE and energy are at $N{=}128$. Each ablation changes one component of the final pipeline.}
+\label{tab:static}
+\centering\small
+\begin{tabular}{lccccccc}
+\toprule
+Configuration & PSNR $N{=}1$ & PSNR $N{=}8$ & PSNR $N{=}128$ & SSIM & halo PSNR & relMSE & energy \\
+\midrule
+Raw 1~SPP & 19.76 & 19.75 & 19.76 & 0.264 & 13.38 & 0.2553 & 1.000 \\
+Temporal pass only (no spatial filter) & 19.76 & 26.38 & 35.18 & 0.858 & 32.28 & 0.0038 & 0.998 \\
+Original pipeline & 26.78 & 29.28 & 27.39 & 0.907 & 18.15 & 0.0826 & 0.933 \\
+\textbf{Final pipeline} & \textbf{36.04} & \textbf{37.20} & \textbf{37.54} & \textbf{0.978} & \textbf{34.59} & \textbf{0.0020} & \textbf{1.002} \\
+\midrule
+\multicolumn{8}{l}{\emph{Ablations of the final pipeline}} \\
+\quad $-$ variance propagation and scaling & 34.49 & 34.64 & 34.94 & 0.972 & 28.12 & 0.0050 & 1.000 \\
+\quad + neighborhood clamp & 36.04 & 35.16 & 30.15 & 0.913 & 25.41 & 0.0082 & 0.884 \\
+\quad $-$ emitter class test & 35.41 & 36.93 & 37.60 & 0.978 & 35.25 & 0.0019 & 1.003 \\
+\quad $-$ history-aware variance floor & 36.04 & 37.37 & 37.43 & 0.978 & 33.65 & 0.0024 & 1.001 \\
+\quad + jittered motion vectors & 36.04 & 36.61 & 35.76 & 0.976 & 26.75 & 0.0099 & 1.009 \\
+\quad + legacy reprojection & 36.04 & 37.20 & 37.54 & 0.978 & 34.58 & 0.0020 & 1.002 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\caption{Camera motion, pose~0, mean over six poses along the path. PSNR and halo PSNR in dB; energy is the masked mean radiance relative to the reference.}
+\label{tab:motion}
+\centering\small
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{slow (192 frames)} & \multicolumn{3}{c}{fast (48 frames)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Configuration & PSNR & halo PSNR & energy & PSNR & halo PSNR & energy \\
+\midrule
+Spatial filter only (no history) & 35.49 & 26.32 & 0.964 & 35.49 & 26.32 & 0.964 \\
+Original pipeline & 25.52 & 17.41 & 0.865 & 26.08 & 18.20 & 0.869 \\
+\textbf{Final pipeline} & \textbf{35.97} & \textbf{27.10} & \textbf{1.012} & \textbf{37.10} & \textbf{31.16} & \textbf{0.997} \\
+\midrule
+\multicolumn{7}{l}{\emph{Ablations of the final pipeline}} \\
+\quad $-$ variance propagation and scaling & 34.49 & 26.14 & 1.010 & 34.63 & 26.41 & 0.999 \\
+\quad + neighborhood clamp & 35.06 & 27.61 & 0.966 & 35.86 & 29.88 & 0.960 \\
+\quad $-$ motion-adaptive blend floor & 33.13 & 21.87 & 1.040 & 35.91 & 28.22 & 1.006 \\
+\quad $-$ history-aware variance floor & 35.95 & 27.09 & 1.013 & 37.08 & 31.22 & 1.000 \\
+\quad $-$ emitter class test & 35.68 & 26.34 & 1.015 & 37.10 & 31.17 & 1.002 \\
+\quad + temporal class test & 36.10 & 27.50 & 1.008 & 36.08 & 27.31 & 0.992 \\
+\quad + jittered motion vectors & 36.03 & 27.42 & 1.013 & 36.44 & 28.48 & 1.005 \\
+\quad + legacy reprojection & 16.39 & 13.42 & 18.573 & 31.10 & 29.14 & 1.061 \\
+\quad + legacy reprojection + clamp & 31.97 & 23.14 & 0.898 & 34.07 & 27.89 & 0.914 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[t]
+\caption{Pose~1 PSNR (dB) and SSIM at $N=128$ comparing the temporal pass alone against the full pipeline (Section~\ref{sec:limits_eval}).}
+\label{tab:pose1_summary}
+\centering\small
+\begin{tabular}{llcc}
+\toprule
+Region & Configuration & PSNR (dB) & SSIM \\
+\midrule
+Box tops & Temporal pass alone & 45.01 & 0.958 \\
+Box tops & Full pipeline & 48.79 & 0.989 \\
+Whole frame & Temporal pass alone & 36.38 & 0.910 \\
+Whole frame & Full pipeline & 38.90 & 0.989 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{History-cap sweep, pose~0, clamp off. PSNR in dB; static halo PSNR at $N{=}128$. Recovery is the number of frames to reach 90\% of a brightness step, for $4\times$ / $1/4$.}
+\label{tab:cap}
+\centering\small
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{cccccccc}
+\toprule
+ & & \multicolumn{3}{c}{static} & \multicolumn{2}{c}{motion} & \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}
+Cap $C$ & ramp end & $N{=}16$ & $N{=}128$ & halo & slow & fast & recovery \\
+\midrule
+128 (default) & 64 & 37.17 & 37.54 & 34.59 & 35.97 & 37.10 & 290 / 293 \\
+64 & 64 & 37.17 & 37.54 & 34.53 & 35.97 & 37.10 & 145 / 146 \\
+32 & 64 & 37.17 & 37.31 & 32.85 & 35.95 & 37.00 & 73 / 72 \\
+16 & 64 & 37.17 & 37.25 & 32.48 & 35.96 & 36.93 & 36 / 36 \\
+\midrule
+32 & 16 & 37.41 & 37.52 & 34.21 & 35.97 & 37.10 & 73 / 72 \\
+16 & 8 & 37.41 & 37.47 & 33.67 & 35.98 & 37.10 & 38 / 36 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% denoised rows for tab:sampling
+Pose 1, box tops & denoised PSNR (dB) & 48.79 & 48.70 & $-0.09$ \\
+Pose 1, whole frame & denoised PSNR (dB) & 38.90 & 38.90 & $0.00$ \\
+Pose 0, whole frame & denoised PSNR (dB) & 37.54 & 37.54 & $0.00$ \\

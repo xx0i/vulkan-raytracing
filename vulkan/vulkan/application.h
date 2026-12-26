@@ -8,6 +8,11 @@ class application
 public:
 	void run(bool eval = false);
 
+	//variables
+	bool benchMode = false;
+	uint32_t benchWidth = 0;
+	uint32_t benchHeight = 0;
+
 private:
 
 	//variables
@@ -240,9 +245,9 @@ private:
 
 	bool frameBufferResized = false;
 
-	bool     evalMode = false;
+	bool evalMode = false;
 	uint32_t evalFlags = 0;
-	int      evalLastPass = 5; // 5 = full pipeline; default to 5 for normal runs
+	int evalLastPass = 5; // 5 = full pipeline; default to 5 for normal runs
 
 	std::chrono::high_resolution_clock::time_point startTime = std::chrono::high_resolution_clock::now();
 
@@ -457,4 +462,7 @@ private:
 	// --- light intensity step ---
 	void runStepEvaluation();
 	void captureLightStepTrial(const std::string& tag, int lastPass, uint32_t flags, uint32_t warmup, float scaleBefore, float scaleAfter, bool oracleReset, const std::vector<uint32_t>& after, const std::string& prefix);
+
+	// --- benchmark mode ---
+	void runBenchmark();
 };
