@@ -27,7 +27,7 @@ graph TD
     subgraph "Temporal Accumulation Pass (Compute)"
         B -->|Demodulate by Albedo| D[Temporal Compute Shader]:::compPass
         C --> D
-        E[(Previous History & Aux Buffers)]:::buf -->|4-Tap Reprojection + Class Gate| D
+        E[(Previous History & Aux Buffers)]:::buf -->|4-Tap Reprojection| D
         D -->|History & Variance| F[Accumulation Buffer]:::buf
         D -->|Store Moments & History| G[Current Moments Image]:::buf
     end
